@@ -24,6 +24,7 @@
 
 #include "macro.h"
 
+static unsigned int expansion_depth;
 
 static void macro_failure (int code, const char *fname, int lno)
 {
@@ -210,6 +211,9 @@ void	exp_macro (Obj_ptr macro, const char *fname, int lno)
   int	param_count, param_num;
   int	save_list;
 
+  if (expansion_depth >= MAX_MACRO_DEPTH)
+    macro_failure (macdeptherr, fname, lno);
+  ++expansion_depth;
 
   /* set list = exp_flag during macro expansion */
   save_list = list;
@@ -283,4 +287,5 @@ void	exp_macro (Obj_ptr macro, const char *fname, int lno)
 
   /* restore list_flag */
   list = save_list;
+  --expansion_depth;
 }

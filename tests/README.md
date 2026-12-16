@@ -191,3 +191,16 @@ emitted and no instruction, string, word or reservation may cross that boundary.
 Negative DS/DEFS reservations are rejected. These errors include source locations
 and also apply with `-n`. Generation errors are preserved through instruction
 selection so that opcode handlers cannot silently clear a boundary violation.
+
+Nesting is limited to 32 active source files (including the top-level file, but
+not stdin) and 32 active macro expansions. The compile-time limits are
+`MAX_INCLUDE_DEPTH` and `MAX_MACRO_DEPTH` in `const.h`. Exceeding either limit
+terminates assembly with a filename/line diagnostic before recursing further.
+Counters unwind normally, so sequential includes and macro calls do not consume
+the nesting budget, and both assembly passes start with the full budget.
+
+`test_depth.py` checks nesting just below, exactly at and above each limit,
+sequential reuse, direct and indirect cycles, and mixed include/macro recursion.
+Separate cycle detection is not required for bounded execution: cycles stop at
+the applicable limit. It could provide earlier, more specific diagnostics later;
+a global visited-file set would incorrectly reject repeated sequential includes.

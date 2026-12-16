@@ -32,6 +32,18 @@ char	*curr_name,
 	*op_str,
 	*addr_str;
 
+static unsigned int file_depth;
+
+static void parse_include (const char *filename, const char *from, int lno)
+{
+  if (file_depth >= MAX_INCLUDE_DEPTH)
+    {
+      fprintf (stderr, err2frmstr, from, lno, errtext [incldeptherr]);
+      exit (1);
+    }
+  parse_file (filename);
+}
+
 static bool	checkrest(const char *str)
 {
   do
@@ -417,7 +429,7 @@ if (NULL == fname || 0 == strlen(fname))
 		{
 		  error = noerror;
 		  end_line (linebuffer, fname, lno);
-		  parse_file (strip_quotes (addr_str));
+		  parse_include (strip_quotes (addr_str), fname, lno);
 
 		  return;
 		}
@@ -685,6 +697,8 @@ void	parse_file (const char *filename)
       exit (1);
     }
  
+    ++file_depth;
     parse_stream (inp, filename);
+    --file_depth;
 	fclose (inp);
 }
