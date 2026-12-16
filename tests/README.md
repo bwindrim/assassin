@@ -122,12 +122,12 @@ The generator now checks short `fwrite`, failed `putc`, and failed `fclose`, exi
 with status 1 and reports a write error. A partial output may remain after failure.
 
 The [CI workflow](../.github/workflows/ci.yml) builds from a fresh checkout and
-runs the entire suite on `macos-latest` with Clang and `ubuntu-latest` with GCC,
+runs the entire suite on `ubuntu-latest` with GCC (macOS CI is temporarily disabled),
 using Python 3.13. Builds explicitly select C11 so newer compiler defaults do
 not change the language dialect. It runs on pushes, pull requests and manual
-dispatch; both platforms finish independently if one fails. Tests need no pip
+dispatch. Tests need no pip
 dependencies, sibling checkout or secrets. POSIX file-size-limit tests run on
-both platforms, including output write failures.
+Linux, including output write failures; the suite can still run locally on macOS.
 
 To reproduce the CI commands locally, run `make CC=clang CFLAGS='-std=c11 -g -Wall'`
 followed by `make test CC=clang CFLAGS='-std=c11 -g -Wall' PYTHON=python3` (use
@@ -152,3 +152,18 @@ and execution addresses and check size validation with `-n`. The generator check
 the actual payload length against the declared length before completing output.
 These checks validate the EX9 fields; they do not define wraparound or relocation
 semantics for backward ORG or code spanning the end of the CPU address space.
+
+Unary-expression regressions cover signs and complement after binary operators,
+chained signs and whitespace. Expression values use checked signed `int`
+arithmetic (32 bits on the supported macOS/Linux toolchains). Decimal, hex and
+binary literals are checked before accumulation, and negated literals may
+represent INT_MIN. Arithmetic outside the signed range reports `Expression
+overflow`; division/remainder by zero still report `Bad expression`. Left shift
+is checked multiplication by a power of two; right shift is explicitly arithmetic
+(rounding negative values toward minus infinity). Shift counts retain the
+existing `& 15` mask. Word emission retains its existing low-16-bit behavior.
+
+PC/PCR regressions reject all predecrement and postincrement spellings, including
+indirect variants. Valid PC displacements and PCR target encodings remain covered
+by the full indexed-postbyte suite. Sanitizer validation also exercises short
+macro names: opcode decoding now reads only characters present in the mnemonic.

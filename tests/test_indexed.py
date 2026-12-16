@@ -131,3 +131,14 @@ class IndexedTests(AssemblerHarness):
             ]:
                 with self.subTest(operand=operand):
                     self.assemble(f'\torg $1000\n\tlda {operand}\n'.encode(), diagnostic=message)
+
+    def test_pc_and_pcr_reject_auto_updates(self):
+        for register in ('pc', 'pcr'):
+            for update in ('-' + register, '--' + register, register + '+', register + '++'):
+                for indirect in (False, True):
+                    operand = ',' + update
+                    if indirect:
+                        operand = '[' + operand + ']'
+                    with self.subTest(operand=operand):
+                        self.assemble(f'\torg $1000\n\tlda {operand}\n'.encode(),
+                                      diagnostic='Invalid addressing mode')

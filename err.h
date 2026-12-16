@@ -44,5 +44,6 @@
 
 #define maclongerr 43
 #define macenderr 44
+#define expovererr 45
 
 extern char *errtext [];

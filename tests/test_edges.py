@@ -68,3 +68,38 @@ class EdgeTests(AssemblerHarness):
         for source, message in cases:
             with self.subTest(source=source):
                 self.assemble(b'\torg $1000\n' + source, diagnostic=message)
+
+    def test_unary_operators_after_binary_operators(self):
+        for expression, value in [('2*-3', -6), ('1--2', 3), ('1+-2', -1),
+                                  ('2 * - 3', -6), ('2*+3', 6), ('--3', 3),
+                                  ('8/-2', -4), ('7%-3', 1), ('1<<+2', 4),
+                                  ('8>>-1', 0), ('2*!0', -2), ('-(2+3)*2', -10),
+                                  ('1- - -2', -1), ('! -1', 0)]:
+            with self.subTest(expression=expression):
+                self.assemble(f'\torg $1000\n\tdw {expression}\n'.encode(),
+                              (value & 0xffff).to_bytes(2, 'big').hex())
+
+    def test_defined_signed_arithmetic_and_literal_boundaries(self):
+        # Expression arithmetic is checked signed 32-bit; DW still emits its
+        # low word. Signed shifts are arithmetic and counts retain &15 masking.
+        for expression, value in [('(-1)<<1', -2), ('(-3)>>1', -2),
+                                  ('(-3)>>15', -1), ('1<<16', 1),
+                                  ('2147483647', 0xffff), ('$7fffffff', 0xffff),
+                                  ('@' + '1'*31, 0xffff), ('-2147483648', 0),
+                                  ('-$80000000', 0), ('-@1' + '0'*31, 0),
+                                  ('(-2147483647-1)>>15', 0),
+                                  ('2147483647-2147483646', 1)]:
+            with self.subTest(expression=expression):
+                self.assemble(f'\torg $1000\n\tdw {expression}\n'.encode(),
+                              (value & 0xffff).to_bytes(2, 'big').hex())
+
+    def test_arithmetic_overflow_diagnostics(self):
+        for expression in ('2147483648', '$80000000', '@1' + '0'*31,
+                           '99999999999999999999', '$ffffffffffffffff',
+                           '2147483647+1', '-2147483648-1', '65536*65536',
+                           '-(-2147483648)', '(-2147483648)/-1',
+                           '(-2147483648)%-1', '2147483647<<1',
+                           '-2147483649', '-$80000001', '-@1' + '0'*30 + '1'):
+            with self.subTest(expression=expression):
+                self.assemble(f'\torg $1000\n\tdw {expression}\n'.encode(),
+                              diagnostic='Expression overflow')

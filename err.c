@@ -44,5 +44,6 @@ char	*errtext [] =
 	"Invalid block name",
 	"Exec address already set",
 	"Macro text too long",
-	"Missing ENDM"
+	"Missing ENDM",
+	"Expression overflow"
 	};
