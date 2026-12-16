@@ -10,7 +10,7 @@
 
 #include <stdio.h>
 #include <setjmp.h>
-#include <malloc.h>
+#include <stdlib.h>
 
 #include "const.h"
 #include "typedefs.h"
