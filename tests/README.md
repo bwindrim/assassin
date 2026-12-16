@@ -45,6 +45,27 @@ register combinations, and block/label errors. Short branches now explicitly
 reject displacements above +127; the general byte writer previously accepted
 them through +255. Error tests do not assume partially generated output is valid.
 
+`test_opcodes.py` enumerates all supported 6809 instruction families, including
+ASL/LSL and branch aliases. It checks immediate (where legal), direct, indexed
+and extended opcode forms, page-2/page-3 prefixes, accumulator unary operations,
+every short/long/automatic branch condition, stack instructions, register
+transfers, LEA, software interrupts and condition-code pseudo-instructions.
+Expected opcodes are specified in Python independently of the C implementation;
+only the regular architectural mode progression is shared between test cases.
+This is exhaustive mnemonic/opcode-mode coverage, not every possible operand or
+indexed postbyte combination. Earlier tests cover representative indexed forms
+and offset boundaries. SWI2/SWI3 tests caught incorrectly encoded mnemonic
+constants, now corrected.
+
+`test_cli.py` checks default and explicit output filenames, option placement,
+multiple input files and shared symbols, `--`, `-l`, `-x`, `-v`, `-d`, `-n`, stdin,
+missing option arguments, unknown options, missing input/include files and an
+output path with a nonexistent parent. The CLI now stops on bad options, reports
+stdin assembly errors with failure status, and creates no output with `-n` while
+still validating input. Listing tests compare meaningful fragments and macro
+expansion visibility rather than snapshotting formatting. The output-open failure
+uses a missing directory rather than permission bits so it also works as root.
+
 Instruction expectations are literal 6809 encodings, with branch displacements
 calculated from the address following each instruction. They are not generated
 from the assembler's tables or captured automatically from its output. The boot
@@ -62,7 +83,8 @@ byte-for-byte copies of `pt.a`, `pt.i`, and `via6522.i` from that same revision,
 copied on 2026-12-16. Synthetic tests cite the examples they adapt in their source
 comments; these smaller cases isolate behavior rather than copy whole programs.
 
-Future milestones cover exhaustive opcode coverage, additional expression and
-macro edge cases, file/command-line errors and command-line behavior.
+Future milestones can cover every indexed postbyte/register combination,
+additional expression and macro edge cases, long filenames, write failures after
+opening output, and cross-platform CI.
 Updating expected bytes should require an explanation of the intended encoding;
 a passing run alone is not a reason to regenerate expectations.

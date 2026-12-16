@@ -31,7 +31,7 @@ class Ex9DecoderTests(unittest.TestCase):
                 decode_ex9(raw)
 
 
-class AssemblerTests(unittest.TestCase):
+class AssemblerHarness(unittest.TestCase):
     def assemble(self, source, expected=None, load=0x1000, execution=None,
                  files=None, diagnostic=None):
         # gen_open uses a small filename buffer and replaces the extension.
@@ -76,6 +76,8 @@ class AssemblerTests(unittest.TestCase):
                     if payload[i:i+1] != expected[i:i+1]]
                 self.fail("Payload differences:\n" + "\n".join(differences) + "\n" + context)
 
+
+class AssemblerTests(AssemblerHarness):
     def test_default_origin(self):
         self.assemble(b"\tnop\n", "12", load=0)
 

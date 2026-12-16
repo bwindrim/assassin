@@ -24,6 +24,8 @@ PYTHON ?= python3
 $(target) : $(objects)
 	$(CC) $(LDFLAGS) -o $(target) $(objects)
 
+$(objects): $(wildcard *.h)
+
 
 .PHONY : clean test
 test: $(target)
