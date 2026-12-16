@@ -45,5 +45,9 @@ char	*errtext [] =
 	"Exec address already set",
 	"Macro text too long",
 	"Missing ENDM",
-	"Expression overflow"
+	"Expression overflow",
+	"Value out of word range",
+	"ORG cannot move backwards",
+	"Address exceeds 16-bit address space",
+	"Negative storage reservation"
 	};

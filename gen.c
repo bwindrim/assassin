@@ -24,6 +24,16 @@ byte_ptr	genptr;
 
 static FILE    *gen_file;
 static unsigned int written_length;
+static int emission_error;
+
+/* Instruction handlers may reset error while selecting an opcode. Preserve
+   emission failures until the complete source line has been processed. */
+void gen_check_error (void)
+{
+  if (emission_error)
+    error = emission_error;
+  emission_error = noerror;
+}
 
 static void size_failure (void)
 {
@@ -47,24 +57,30 @@ static void write_failure (void)
 
 void	gen_init(unsigned int address)
 {
+  emission_error = noerror;
   load_addr =
   exe_addr  =
   genaddr   = address;
   genptr    = genbuffer;
 }
 
-void	gen_org (unsigned int address)
+void gen_org (unsigned int address)
 {
+  if (error) return;
   if (address > 65535U)
     size_failure ();
+  if (address < genaddr)
+    { error = orgbackerr; return; }
   if (genaddr == load_addr)
     {
-      load_addr =
-      exe_addr  = address;
+      load_addr = exe_addr = genaddr = address;
     }
-
-  genaddr = address;
-  genptr  = genbuffer;
+  else
+    {
+      /* EX9 represents one contiguous image. Fill a forward gap exactly
+         as DS does instead of moving the address without writing bytes. */
+      nextaddr = address;
+    }
 }
 
 void gen_exec (unsigned int address)
@@ -79,18 +95,33 @@ void gen_exec (unsigned int address)
 	error = exeadderr;
 }
 
-void	genbyte (int data)
+static int room_for (unsigned int length)
 {
-  if (data <= 255 && data >= -128)
-    *genptr++ = data;
-  else
-    error = byterrstr;
+  unsigned int buffered = genptr - genbuffer;
+  if (genaddr > 65536U || length > 65536U - genaddr ||
+      buffered > 65536U - genaddr - length)
+    { emission_error = error = addrwraperr; return FALSE; }
+  return TRUE;
 }
 
-void	genword (int data)
+void genbyte (int data)
 {
-  *genptr++ = data >> 8;
-  *genptr++ = data;
+  if (data > 255 || data < -128)
+    emission_error = error = byterrstr;
+  else if (room_for (1))
+    *genptr++ = data;
+}
+
+void genword (int data)
+{
+  if (data > 65535 || data < -32768)
+    emission_error = error = worderrstr;
+  else if (room_for (2))
+    {
+      unsigned int word = (unsigned int) data & 0xffffU;
+      *genptr++ = word >> 8;
+      *genptr++ = word;
+    }
 }
 
 void	genbytebyte (int data1, int data2) /* FixMe */
@@ -115,7 +146,7 @@ void	genstring (const char *ptr)
 {
   if (NULL == ptr)
     error = badstrerr;
-  else
+  else if (room_for (strlen (ptr)))
     while (*ptr)
       *genptr++ = *ptr++;
 }

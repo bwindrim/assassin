@@ -61,7 +61,14 @@ void	defs (void)
     error = dfserrstr;
 
   if (!error)
-    nextaddr = genaddr + val;
+    {
+      if (val < 0)
+        error = reservnegerr;
+      else if (genaddr > 65536U || (unsigned int) val > 65536U - genaddr)
+        error = addrwraperr;
+      else
+        nextaddr = genaddr + (unsigned int) val;
+    }
 }
 
 void	redef (void)

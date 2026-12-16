@@ -80,8 +80,8 @@ class EdgeTests(AssemblerHarness):
                               (value & 0xffff).to_bytes(2, 'big').hex())
 
     def test_defined_signed_arithmetic_and_literal_boundaries(self):
-        # Expression arithmetic is checked signed 32-bit; DW still emits its
-        # low word. Signed shifts are arithmetic and counts retain &15 masking.
+        # Mask explicitly when testing arithmetic beyond the word range.
+        # Expression arithmetic is checked signed 32-bit. Signed shifts are arithmetic and counts retain &15 masking.
         for expression, value in [('(-1)<<1', -2), ('(-3)>>1', -2),
                                   ('(-3)>>15', -1), ('1<<16', 1),
                                   ('2147483647', 0xffff), ('$7fffffff', 0xffff),
@@ -90,7 +90,7 @@ class EdgeTests(AssemblerHarness):
                                   ('(-2147483647-1)>>15', 0),
                                   ('2147483647-2147483646', 1)]:
             with self.subTest(expression=expression):
-                self.assemble(f'\torg $1000\n\tdw {expression}\n'.encode(),
+                self.assemble(f'\torg $1000\n\tdw ({expression})&$ffff\n'.encode(),
                               (value & 0xffff).to_bytes(2, 'big').hex())
 
     def test_arithmetic_overflow_diagnostics(self):

@@ -150,8 +150,7 @@ EX9 size regressions accept a 65,535-byte payload and reject larger payloads,
 including overflow accumulated across directives. They also reject invalid load
 and execution addresses and check size validation with `-n`. The generator checks
 the actual payload length against the declared length before completing output.
-These checks validate the EX9 fields; they do not define wraparound or relocation
-semantics for backward ORG or code spanning the end of the CPU address space.
+These checks validate the EX9 fields; address-space validation is described below.
 
 Unary-expression regressions cover signs and complement after binary operators,
 chained signs and whitespace. Expression values use checked signed `int`
@@ -161,7 +160,8 @@ represent INT_MIN. Arithmetic outside the signed range reports `Expression
 overflow`; division/remainder by zero still report `Bad expression`. Left shift
 is checked multiplication by a power of two; right shift is explicitly arithmetic
 (rounding negative values toward minus infinity). Shift counts retain the
-existing `& 15` mask. Word emission retains its existing low-16-bit behavior.
+existing `& 15` mask. Tests of larger expression values explicitly mask them
+to a word before emission.
 
 PC/PCR regressions reject all predecrement and postincrement spellings, including
 indirect variants. Valid PC displacements and PCR target encodings remain covered
@@ -174,3 +174,20 @@ pseudo-instructions. CI runs the full suite with both `-fsigned-char` and
 Raspberry Pi failure where complementing an unsigned-char mask produced -256
 instead of the intended byte 0. The encoder uses an unsigned mask and XOR with
 0xFF so its result is always a byte, independent of the default char signedness.
+
+
+`test_ranges.py` defines the word and location rules. Words (data and instruction
+operands) must be in -32768..65535; values outside that range report `Value out of
+word range`. Use an explicit `& $ffff` when truncation is intended. This changes
+previous silent word truncation while retaining signed constants and full
+unsigned 16-bit addresses.
+
+ORG may set the initial load address or move forward; after data begins, forward
+gaps are zero-filled in the contiguous EX9 image. Repeating the current location
+is allowed, but moving backwards reports `ORG cannot move backwards`, even before
+emission begins. Emitted bytes and reserved space may end exactly at $10000
+(the position after the final valid byte at $FFFF), but no subsequent byte can be
+emitted and no instruction, string, word or reservation may cross that boundary.
+Negative DS/DEFS reservations are rejected. These errors include source locations
+and also apply with `-n`. Generation errors are preserved through instruction
+selection so that opcode handlers cannot silently clear a boundary violation.
