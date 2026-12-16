@@ -32,16 +32,22 @@ class Ex9DecoderTests(unittest.TestCase):
 
 
 class AssemblerTests(unittest.TestCase):
-    def assemble(self, source, expected, load=0x1000, execution=None):
+    def assemble(self, source, expected, load=0x1000, execution=None, files=None):
         # gen_open uses a small filename buffer and replaces the extension.
         # Keep all paths passed to the assembler short and relative.
         with tempfile.TemporaryDirectory(prefix="assassin-test-") as directory:
             work = Path(directory)
             (work / "input.asm").write_bytes(source)
+            for name, contents in (files or {}).items():
+                path = work / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(contents)
             result = subprocess.run(
                 [str(ROOT / "as6809"), "-o", "out", "input.asm"],
                 cwd=work, capture_output=True, text=True, timeout=10)
-            context = (f"Source:\n{source.decode()}\n"
+            inputs = {"input.asm": source, **(files or {})}
+            context = ("\n".join(f"Source {name}:\n{contents.decode()}"
+                                 for name, contents in inputs.items()) + "\n"
                        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
             self.assertEqual(result.returncode, 0, context)
             output = work / "out.ex9"
@@ -111,6 +117,75 @@ class AssemblerTests(unittest.TestCase):
                       "ce f0 60 1e 35 1e 05 3b "
                       "96 0d 84 02 27 fa 96 01 97 00 "
                       "d6 0d c4 02 27 fa d6 01 d7 00 1e 35", load=0xF000)
+
+    def test_sibling_blocks_reuse_local_labels(self):
+        # test1.a repeatedly uses loop/exit in independent BEGIN blocks.
+        self.assemble(b"\torg $1000\nleft\tbegin\nloop:\tdb 1\n"
+                      b"\tdw .loop\n\tend\nright\tbegin\nloop:\tdb 2\n"
+                      b"\tdw .loop\n\tend\n\tdw left.loop, right.loop\n",
+                      "01 10 00 02 10 03 10 00 10 03")
+
+    def test_nested_scope_shadowing_and_parent_lookup(self):
+        self.assemble(b"\torg $1000\nvalue\tequ $11\nouter\tequ $33\n"
+                      b"\tbegin\nvalue\tequ $22\n\tdb value, outer\n"
+                      b"\tbegin\n\tdb value, outer\n\tend\n"
+                      b"\tdb value\n\tend\n\tdb value\n",
+                      "22 33 22 33 22 11")
+
+    def test_entry_exports_from_anonymous_block(self):
+        # test.a exports startup; test1.a exports outstring this way.
+        self.assemble(b"\torg $1000\n\tjsr startup\n\tbegin\n"
+                      b"message:\tdb $48\nstartup\tentry\n"
+                      b"\tldx #message\n\trts\n\tend\n\tdw startup\n",
+                      "bd 10 04 48 8e 10 03 39 10 04")
+
+    def test_forward_qualified_symbol(self):
+        # pt.a calls task.run; old/object.a uses qualified member names.
+        self.assemble(b"\torg $1000\n\tdw task.run\ntask\tbegin\n"
+                      b"run:\tnop\n\tend\n\tdw task.run\n",
+                      "10 02 12 10 02")
+
+    def test_macro_parameters_and_repeated_invocations(self):
+        # ?name substitution follows the PT_INIT/PT_BEGIN syntax in pt.i.
+        self.assemble(b"put\tmacro value, target\n\tlda #?value\n"
+                      b"\tsta ?target\n\tendm\n\torg $1000\n"
+                      b"\tput $12, <$03\n\tput $34, >$fe00\n",
+                      "86 12 97 03 86 34 b7 fe 00")
+
+    def test_macro_local_blocks_do_not_collide(self):
+        # Like PT_YIELD, each expansion introduces an anonymous local block.
+        self.assemble(b"again\tmacro\n\tbegin\nloop:\tnop\n"
+                      b"\tsbra .loop\n\tend\n\tendm\n\torg $1000\n"
+                      b"\tagain\n\tagain\n", "12 20 fd 12 20 fd")
+
+    def test_hardware_definition_include(self):
+        self.assemble(b'\tinclude "via6522.i"\n\torg $1000\n'
+                      b'\tlda #CA1_POSITIVE\n\tsta pcr\n\tldx #portb\n',
+                      "86 01 b7 fe 0c 8e fe 00",
+                      files={"via6522.i": (ROOT / "tests/fixtures/via6522.i").read_bytes()})
+
+    def test_nested_includes_share_scope_and_resume_input(self):
+        self.assemble(b'\torg $1000\nbox\tbegin\n\tinclude "outer.i"\n'
+                      b'\tdb value\n\tend\n\tdw box.item\n',
+                      "11 22 33 44 10 01", files={
+                          "outer.i": b'\tdb $11\n\tinclude "inner.i"\n\tdb $33\n',
+                          "inner.i": b'value\tequ $44\nitem:\tdb $22\n',
+                      })
+
+    def test_complete_protothread_program(self):
+        # pt.i opens task in PT_BEGIN and closes it in PT_END. PT_YIELD
+        # nests a block and forward-references .continue. PT_INIT uses
+        # ?name.start, and pt.a calls task.run from another named block.
+        # Independent layout: task.run=0, task.start=4, continue=15,
+        # task1=27, task2=29, main=31, main.loop=49; total length=61.
+        # STY has a two-byte opcode, including in indexed mode.
+        self.assemble((ROOT / "tests/fixtures/pt.asm").read_bytes(),
+                      "34 20 6e 94 10 8e 00 0f 10 af 84 86 01 35 a0 20 f3 "
+                      "31 8c f0 10 af 84 86 03 35 a0 00 00 00 00 "
+                      "30 8c f9 31 8c df 10 af 84 30 8c f2 31 8c d6 10 af 84 "
+                      "30 8c e7 8d ca 30 8c e4 8d c5 20 f4", load=0,
+                      execution=31,
+                      files={"pt.i": (ROOT / "tests/fixtures/pt.i").read_bytes()})
 
 
 if __name__ == "__main__":

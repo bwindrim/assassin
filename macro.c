@@ -118,13 +118,15 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
 		  if (0 == strncmp (*scan_ptr, ptr + 1, strlen (*scan_ptr)))
 		    {
 		      *++ptr = '1' + (scan_ptr - param) ;
-		      strcpy (ptr + 1, ptr + strlen (*scan_ptr));
+		      /* The replacement shortens the name within the same line. */
+		      memmove (ptr + 1, ptr + strlen (*scan_ptr),
+			       strlen (ptr + strlen (*scan_ptr)) + 1);
 		      break;
 		    }
 
 	      if ('?' == *ptr)
 		{
-		  strcpy (ptr, ptr + 1);
+		  memmove (ptr, ptr + 1, strlen (ptr + 1) + 1);
 		  error = paraerrstr;
 		  --ptr;
 		}

@@ -15,6 +15,21 @@ word data, zero-filled reserved space, representative instruction encodings,
 short and long branches, and a complete boot program. Decoder tests also reject
 truncated frames and inconsistent lengths.
 
+Scope tests follow `test.a`/`test1.a` (local labels and `entry`), `pt.a`/`pt.i`
+(qualified names and macro-local blocks), and `old/object.a` (qualified member
+names). They check sibling label reuse, nested shadowing and parent lookup,
+forward qualified references, and exports from anonymous blocks. Macro tests
+cover multiple parameters, repeated expansion and local label isolation.
+Include tests stage real hardware definitions and synthetic nested includes,
+checking shared scope and return to the including source.
+
+The complete `pt.a` program is also checked byte for byte, using its original
+`pt.i` include. It exercises parameter substitution into block names and qualified
+paths, blocks spanning separate macro calls, forward local references, and PCR
+addressing. Its independently calculated layout is recorded beside the expected
+bytes in the test. This regression exposed overlapping `strcpy` calls in macro
+parameter rewriting; those in-place shifts now use `memmove`.
+
 Instruction expectations are literal 6809 encodings, with branch displacements
 calculated from the address following each instruction. They are not generated
 from the assembler's tables or captured automatically from its output. The boot
@@ -27,7 +42,12 @@ addresses. This verifies assembly output, not execution on hardware.
 The `.asm` extension avoids this repository's `*.[oa]` ignore rule. It is a
 self-contained serial download boot program with no include dependencies.
 
-Future milestones cover exhaustive addressing and opcode boundaries, scoped
-symbols, macros, includes, expressions, diagnostics and command-line behavior.
+`fixtures/pt.asm`, `fixtures/pt.i`, and `fixtures/via6522.i` are also unchanged
+byte-for-byte copies of `pt.a`, `pt.i`, and `via6522.i` from that same revision,
+copied on 2026-12-16. Synthetic tests cite the examples they adapt in their source
+comments; these smaller cases isolate behavior rather than copy whole programs.
+
+Future milestones cover exhaustive addressing and opcode boundaries, additional
+macro edge cases, expressions, diagnostics and command-line behavior.
 Updating expected bytes should require an explanation of the intended encoding;
 a passing run alone is not a reason to regenerate expectations.
