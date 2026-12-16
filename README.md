@@ -8,3 +8,6 @@ I have created a repository on GitHub just as an exercise in learning Git and Gi
 Assassin was written using Hisoft C under CP/M 3 on an Amstrad CPC6128. The target was a homebuilt 6809 board which attached to the Amstrad.
 
 -Brian Windrim, February 2016
+
+Run the C assembler's test suite with `make test` (requires Python 3).
+See [tests/README.md](tests/README.md) for coverage and fixture provenance.

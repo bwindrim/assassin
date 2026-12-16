@@ -5,3 +5,4 @@
 *.[oa]
 *.ex9
 as6809
+__pycache__/

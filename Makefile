@@ -19,12 +19,16 @@ DEFINES=
 DBGFLAGS=-g
 CFLAGS=$(DBGFLAGS) $(DEFINES) -Wall
 LDFLAGS=$(DBGFLAGS)
+PYTHON ?= python3
 
 $(target) : $(objects)
 	$(CC) $(LDFLAGS) -o $(target) $(objects)
 
 
-.PHONY : clean
+.PHONY : clean test
+test: $(target)
+	$(PYTHON) -m unittest discover -s tests -v
+
 clean :
 	rm $(target) $(objects)
 
