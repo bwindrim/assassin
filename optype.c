@@ -225,7 +225,7 @@ void	typepspl (int code)
 
 void	typesc(int code)
 {
-  static char dcode;
+  unsigned int dcode;
 
   genbyte (code);
   dcode = 0;
@@ -262,7 +262,7 @@ void	typesc(int code)
       }
   while (!error && *op_str);
 
-  genbyte ((0x1C == code) ? ~dcode : dcode);
+  genbyte ((0x1C == code) ? (dcode ^ 0xFFU) : dcode);
 }
 
 void	typext (int code)

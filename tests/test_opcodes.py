@@ -10,6 +10,15 @@ class OpcodeTests(AssemblerHarness):
     def check_instruction(self, instruction, expected):
         self.assemble(f'\torg $1000\n\t{instruction}\n'.encode(), expected)
 
+    def test_every_condition_flag_mask(self):
+        # Clearing bit E must work whether plain char is signed or unsigned.
+        for mask in range(1, 256):
+            flags = ''.join(flag for flag, bit in zip('efhinzvc',
+                            (128, 64, 32, 16, 8, 4, 2, 1)) if mask & bit)
+            with self.subTest(mask=mask, flags=flags):
+                self.assemble(f'\torg $1000\n\tse{flags}\n\tcl{flags}\n'.encode(),
+                              f'1a{mask:02x}1c{mask ^ 255:02x}')
+
     def test_arithmetic_logic_load_and_compare_modes(self):
         # Immediate opcode, followed by operand width. Memory forms use the
         # architectural +10/+20/+30 opcode progression, preserving page prefix.
