@@ -66,6 +66,23 @@ still validating input. Listing tests compare meaningful fragments and macro
 expansion visibility rather than snapshotting formatting. The output-open failure
 uses a missing directory rather than permission bits so it also works as root.
 
+`test_indexed.py` checks every canonical indexed postbyte across X, Y, U and S:
+all nonzero five-bit offsets, zero offset, A/B/D offsets, auto increment/decrement,
+byte/word displacement and each legal indirect variant. It also checks PC byte
+and word displacement and extended indirect addressing. Each of these 201
+postbytes is assembled after page-1, page-2 and page-3 opcodes (603 byte-checked
+cases). An inventory assertion partitions all 256 raw values into 201 emitted
+postbytes, 19 aliases and 36 reserved encodings. Four aliases are compact zero
+offsets, canonicalized to `,R`; fifteen use noncanonical ignored register bits
+in PC-relative or extended-indirect encodings. The source dialect cannot select
+these aliases or inject a reserved indexed postbyte as an addressing mode.
+
+Additional indexed tests cover signed boundaries and forward symbol offsets on
+every base register, zero canonicalization, PCR targets after one- and two-byte
+opcodes (both direct and indirect), and rejection of indirect single-byte auto
+updates and offsets combined with auto updates on every base. Expected mode
+bytes are literal architectural values; no C opcode tables are read by the tests.
+
 Instruction expectations are literal 6809 encodings, with branch displacements
 calculated from the address following each instruction. They are not generated
 from the assembler's tables or captured automatically from its output. The boot
@@ -83,8 +100,8 @@ byte-for-byte copies of `pt.a`, `pt.i`, and `via6522.i` from that same revision,
 copied on 2026-12-16. Synthetic tests cite the examples they adapt in their source
 comments; these smaller cases isolate behavior rather than copy whole programs.
 
-Future milestones can cover every indexed postbyte/register combination,
-additional expression and macro edge cases, long filenames, write failures after
+Future milestones can cover additional expression and macro edge cases,
+long filenames, write failures after
 opening output, and cross-platform CI.
 Updating expected bytes should require an explanation of the intended encoding;
 a passing run alone is not a reason to regenerate expectations.
