@@ -197,3 +197,9 @@ class CommandLineTests(unittest.TestCase):
                 self.failure(result, message)
                 self.assertIn('in.asm', result.stderr)
                 self.assertEqual(files, {})
+
+    def test_oversized_stdin_line(self):
+        result, files = self.run_assembler([], stdin=';' + 'x'*255 + '\n\tnop\n')
+        self.failure(result, 'Source line too long')
+        self.assertIn('"STDIN", line 1,', result.stderr)
+        self.assertEqual(files, {})

@@ -107,8 +107,9 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
       if (inp == NULL || !fgets (linebuffer, TEXT_BUFF_SIZE, inp))
         macro_failure (macenderr, fname, lno);
       ++lno;
-      if (strchr (linebuffer, '\n') == NULL && !feof (inp))
-        macro_failure (maclongerr, fname, lno);
+      if (strchr (linebuffer, '\n') == NULL &&
+          strlen (linebuffer) == TEXT_BUFF_SIZE - 1 && fgetc (inp) != EOF)
+        macro_failure (linelongerr, fname, lno);
 
       ptr = linebuffer;
 

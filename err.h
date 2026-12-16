@@ -52,4 +52,6 @@
 #define incldeptherr 50
 #define macdeptherr 51
 
+#define linelongerr 52
+
 extern char *errtext [];

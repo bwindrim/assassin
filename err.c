@@ -51,5 +51,6 @@ char	*errtext [] =
 	"Address exceeds 16-bit address space",
 	"Negative storage reservation",
 	"Include nesting limit exceeded",
-	"Macro expansion nesting limit exceeded"
+	"Macro expansion nesting limit exceeded",
+	"Source line too long"
 	};

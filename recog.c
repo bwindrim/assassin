@@ -671,6 +671,16 @@ void	parse_stream (
     {
 
       ++local_count;
+      if (strchr (textbuffer, '\n') == NULL &&
+          strlen (textbuffer) == TEXT_BUFF_SIZE - 1)
+        {
+          int next = fgetc (fp);
+          if (next != EOF)
+            {
+              fprintf (stderr, err2frmstr, fname, local_count, errtext [linelongerr]);
+              exit (1);
+            }
+        }
       parse (textbuffer, fp, fname, local_count);
       ++lcount;
     }

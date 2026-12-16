@@ -204,3 +204,10 @@ sequential reuse, direct and indirect cycles, and mixed include/macro recursion.
 Separate cycle detection is not required for bounded execution: cycles stop at
 the applicable limit. It could provide earlier, more specific diagnostics later;
 a global visited-file set would incorrectly reject repeated sequential includes.
+
+Physical source lines must fit in 255 bytes, including LF or CRLF when present.
+A final line without a newline may occupy all 255 bytes. Oversized lines in
+files, includes, stdin and macro definitions terminate assembly with `Source line
+too long` and the source filename/line, before any fragment is parsed. Tests cover
+boundary lines, final lines without newlines and oversized comments as well as
+macro definitions and included sources. The limit counts bytes, not characters.
