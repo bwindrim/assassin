@@ -136,10 +136,9 @@ static void	end_line (
 }
 
 
-static void	split_line (char *buffer)
+static void	split_line (char *buffer, char *loc_buf, char *name)
 {
-  static char *ch, *name;
-  char *loc_buf = malloc(TEXT_BUFF_SIZE);/* accessed after return */
+  char *ch;
   static bool quote_flag;
 
   curr_name = NULL;
@@ -149,12 +148,6 @@ static void	split_line (char *buffer)
       for (ch = buffer;
 	   *ch && !isspace (*ch) && (*ch != COLON);
 	   ++ch) ;
-
-      if (NULL == (name = (char_ptr) malloc ((ch - buffer) + 1)))
-	{
-	  error = memerrstr;
-	  return;
-	}
 
       for (ch = name;
            *buffer && !isspace (*buffer) && (*buffer != COLON);
@@ -167,7 +160,7 @@ static void	split_line (char *buffer)
       else
 	curr_name = name;
 
-      ++buffer;
+      if (*buffer) ++buffer;
     }
 
   skipspace (&buffer);
@@ -206,7 +199,7 @@ if (0 == pass)
 }
 
 
-void	parse (
+static void parse_line (
 	       char	*linebuffer,
 	       FILE	*inp,
 	       const char    *fname,
@@ -224,7 +217,9 @@ if (NULL == fname || 0 == strlen(fname))
   nextaddr = 0;
   forward_sym = FALSE;
 
-  split_line (linebuffer);
+  char loc_buf [TEXT_BUFF_SIZE + 1];
+  char name [TEXT_BUFF_SIZE];
+  split_line (linebuffer, loc_buf, name);
   
 /*  if (error)
     {
@@ -653,6 +648,16 @@ if (NULL == fname || 0 == strlen(fname))
     }
 
   end_line (linebuffer, fname, lno);
+}
+
+
+void parse (char *linebuffer, FILE *inp, const char *fname, int lno)
+{
+  char *saved_name = curr_name, *saved_op = op_str, *saved_addr = addr_str;
+  parse_line (linebuffer, inp, fname, lno);
+  curr_name = saved_name;
+  op_str = saved_op;
+  addr_str = saved_addr;
 }
 
 

@@ -1,3 +1,4 @@
+#include "memory.h"
 /********************************
  *				*
  *   Assassin - 6809 assembler	*
@@ -171,7 +172,7 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
       if (1 < pass)
         continue; /* Validate parameters on both passes; store lines only once. */
 
-      new_line = (Line_ptr) malloc (sizeof (struct macline)
+      new_line = (Line_ptr) assembly_alloc (sizeof (struct macline)
 				      + strlen (linebuffer)
 				     );
       if (new_line == NULL)

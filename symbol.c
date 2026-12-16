@@ -1,3 +1,4 @@
+#include "memory.h"
 /********************************
  *				*
  *   Assassin - 6809 assembler	*
@@ -95,7 +96,7 @@ void	create_block (const char *block_name)
       return;
     }
 
-  new_block = cast (Obj_ptr) malloc (sizeof (Object));
+  new_block = cast (Obj_ptr) assembly_alloc (sizeof (Object));
 
   if (NULL == new_block)
     {
@@ -167,7 +168,7 @@ Obj_ptr	block
     }
 
     new_symbol->type = stype;
-    new_symbol->name = sname;
+    new_symbol->name = assembly_copy (sname);
 
     if (block->var.blk.insert == NULL)
     {
@@ -228,7 +229,7 @@ void	add_symbol (
   {
       error = pasdeferr;
   }
-  else if (NULL == (new_symbol = cast (Obj_ptr) malloc (sizeof (Object))))
+  else if (NULL == (new_symbol = cast (Obj_ptr) assembly_alloc (sizeof (Object))))
   {
       error = memerrstr;
   }
@@ -273,7 +274,7 @@ Obj_ptr	add_macro (
   {
       error = pasdeferr;
   }
-  else if (NULL == (new_symbol = cast (Obj_ptr) malloc (sizeof (Object))))
+  else if (NULL == (new_symbol = cast (Obj_ptr) assembly_alloc (sizeof (Object))))
   {
       error = memerrstr;
   }

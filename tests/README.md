@@ -211,3 +211,26 @@ files, includes, stdin and macro definitions terminate assembly with `Source lin
 too long` and the source filename/line, before any fragment is parsed. Tests cover
 boundary lines, final lines without newlines and oversized comments as well as
 macro definitions and included sources. The limit counts bytes, not characters.
+
+Parser text and temporary label names now belong to each parsing invocation's
+stack frame; nested parsing restores the parent parser pointers. Symbol and block
+names are copied when inserted. Persistent objects, names and macro lines are
+tracked by a separate assembly allocation list and released by an atexit cleanup,
+including on fatal exit paths. Cleanup never traverses the shared symbol links.
+The output filename buffer is freed on both successful and failed file opens.
+
+`test_ownership.py` exercises thousands of persistent names across both passes,
+macro-generated named blocks, and fatal failure after allocating symbols and macro
+bodies. Run sanitizer builds with:
+
+```
+make -B CC=clang CFLAGS='-std=c11 -g -Wall -Werror -fsanitize=address,undefined' LDFLAGS='-g -fsanitize=address,undefined'
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 make test
+```
+
+On this Mac, Apple AddressSanitizer rejects `detect_leaks=1` as unsupported.
+The full 98-test suite passes with `detect_leaks=0`; separate macOS `leaks --atExit`
+checks report zero leaked bytes for 2,000 symbols, the complete protothread example
+and fatal malformed-macro cleanup. Full-suite LeakSanitizer validation needs a
+supported runtime, such as Linux. Leak detection must not be claimed from the
+AddressSanitizer-only run.
