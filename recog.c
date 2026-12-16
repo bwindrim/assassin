@@ -246,9 +246,11 @@ if (NULL == fname || 0 == strlen(fname))
   nextw	   = *(cast (int_ptr) op_str);
   */
 
-  firstw = (op_str [1] << 8) | op_str [0];
+  firstw = (oplen > 1 ? (unsigned char) op_str [1] << 8 : 0)
+           | (unsigned char) op_str [0];
   op_str  += 2;
-  nextw  = (op_str [1] << 8) | op_str [0];
+  nextw = (oplen > 3 ? (unsigned char) op_str [1] << 8 : 0)
+          | (oplen > 2 ? (unsigned char) op_str [0] : 0);
 
   switch (firstw)
     {
@@ -654,7 +656,6 @@ void	parse_stream (
 
    while (fgets (textbuffer, TEXT_BUFF_SIZE, fp))
     {
-/*      if (debug) dump_obj (&root_block, 0);*/
 
       ++local_count;
       parse (textbuffer, fp, fname, local_count);

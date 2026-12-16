@@ -114,15 +114,20 @@ int addmode (void)
 
               case 'P':if ((CASEMASK & *scan) != 'C')
                          error = basregerr;
-                       else if ((CASEMASK & *++scan) == 'R')
+                       else
                          {
                            ++scan;
-                           reg = 'R';
+                           if ((CASEMASK & *scan) == 'R')
+                             { ++scan; reg = 'R'; }
+                           if (mode != BASE || *scan == '+' || *scan == '-')
+                             error = invmodestr;
                          }
                        break;
 
               default :error = basregerr;
             }
+
+          if (error) return (INV);
 
           if (skipspace (&addr_str) != NUL)
             for (;
@@ -134,6 +139,8 @@ int addmode (void)
                 }
         }
     }
+
+  if (error) return (INV);
 
   if ((comma)           &&
       (addr_str + 1 == cut)     &&

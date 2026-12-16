@@ -45,283 +45,175 @@ static	char	*cut;
 }
 
 
-int	eval (const char *start, const char *end)
+static int expression_error (int code)
 {
-  const char	*ptr, *cut;
-  int	paren, level, divisor;
-
-  /* skip leading and trailing spaces, and strip matching brackets */
-  while (TRUE)
-    {
-      /* check for empty expression */
-      if (start >= end)
-        {
-          error = experrstr;
-          longjmp (termbuf, 1);
-        }
-
-      while (isspace (*start))
-	++start;
-      while (isspace (end [-1]))
-	--end;
-
-      if (start >= end)
-        { error = experrstr; longjmp (termbuf, 1); }
-
-      /* Strip only parentheses that enclose the entire expression. */
-      paren = 0;
-      for (ptr = start; ptr < end; ++ptr)
-        {
-          if (*ptr == '\'')
-            { while (++ptr < end && *ptr != '\'')
-                if (*ptr == '\\' && ptr + 1 < end) ++ptr;
-              if (ptr == end) break;
-            }
-          else if (*ptr == '(') ++paren;
-          else if (*ptr == ')' && --paren == 0) break;
-        }
-      if ((OPENPAREN == *start) && ptr == end - 1 &&
-          (CLOSEPAREN == end [-1]))
-	{
-	  ++start;
-	  --end;
-	}
-      else
-	break;
-    }
-
-  paren = 0;
-  level = 1;
-  cut   = start;
-
-  /* scan for operators, applying precedence rules */
-  for (ptr = start;
-       ptr < end;
-       ++ptr)
-    {
-    /* Operators and parentheses inside character constants are data. */
-    if (*ptr == '\'')
-      { while (++ptr < end && *ptr != '\'')
-          if (*ptr == '\\' && ptr + 1 < end) ++ptr;
-        continue;
-      }
-    switch (*ptr)
-      {
-	/* level 5 operators */
-	case '^':
-	case '|':if ((level <= 5) && (0 == paren))
-		   {
-		     cut   = ptr;
-		     level = 5;
-		   }
-		 break;
-
-	/* level 4 operators */
-	case '&':if ((level <= 4) && (0 == paren))
-		   {
-		     cut   = ptr;
-		     level = 4;
-		   }
-		 break;
-
-	/* level 3 operators */
-	case '+':
-	case '-':if ((ptr != start) && (level <= 3) && (0 == paren))
-		   {
-		     cut   = ptr;
-		     level = 3;
-		   }
-		 break;
-
-	/* level 2 operators */
-	case '*':
-	case '/':
-	case '%':if ((level <= 2) && (0 == paren))
-		   {
-		     cut   = ptr;
-		     level = 2;
-		   }
-		 break;
-
-	/* more level 2 operators */
-	case '<':
-	case '>':if ((ptr [0] == ptr [1]) && (level <= 2) && (0 == paren))
-		   {
-		     cut   = ptr++;
-		     level = 2;
-		   }
-		 break;
-
-	/* parentheses */
-	case '(':++paren;
-		 break;
-
-	case ')':--paren;
-		 break;
-      }
-
-
-    }
-
-  switch (*cut)
-    {
-      case  '!':return (~eval (start + 1, end));
-
-      case  '|':return (eval (start, cut) | eval (cut + 1, end));
-
-      case  '^':return (eval (start, cut) ^ eval (cut + 1, end));
-
-      case  '&':return (eval (start, cut) & eval (cut + 1, end));
-
-      case  '+':if (cut != start)	/* not unary */
-		  return (eval (start, cut) + eval (cut + 1, end));
-		else
-		  return (eval (start + 1, end));
-
-      case  '-':if (cut != start)	/* not unary */
-		  return (eval (start, cut) - eval (cut + 1, end));
-		else
-		  return (-eval (start + 1, end));
-
-      case  '*':return (eval (start, cut) * eval (cut + 1, end));
-
-      case  '/':
-      case  '%':divisor = eval (cut + 1, end);
-                paren = eval (start, cut);
-                if (divisor == 0 || (paren == INT_MIN && divisor == -1))
-                  { error = experrstr; longjmp (termbuf, 2); }
-                return *cut == '/' ? paren / divisor : paren % divisor;
-
-      case  '<':return (eval (start, cut) << (eval (cut + 2, end) & 15));
-
-      case  '>':return (eval (start, cut) >> (eval (cut + 2, end) & 15));
-
-      case  '0':
-      case  '1':
-      case  '2':
-      case  '3':
-      case  '4':
-      case  '5':
-      case  '6':
-      case  '7':
-      case  '8':
-      case  '9':return (dec_conv (start, end));
-
-      case  '$':return (hex_conv (start + 1, end));
-
-      case  '@':return (bin_conv (start + 1, end));
-
-      case '\'':return (chr_conv (start + 1, end));
-
-      case  '.':if ((end - start) == 1)
-		  return (genaddr);
-
-      default  :if (check_name (bound_str (start, end)))
-		  return (symbol_val (start, end));
-    }
-
-  error = experrstr;
+  error = code;
   longjmp (termbuf, 2);
-
-  return 0;  /* keeps compiler happy */
+  return 0;
 }
 
-int	dec_conv (const char *start, const char *end)
+static int checked_value (long long value)
 {
-  static int retval;
-
-  /* check for empty expression */
-  if (start >= end)
-    {
-      error = experrstr;
-      longjmp (termbuf, 1);
-    }
-
-  retval = 0;
-
-  for (;
-       start < end;
-       ++start)
-    if ((*start >= '0') &&
-	(*start <= '9'))
-      {
-	retval = retval * 10 + *start - '0';
-      }
-    else
-      {
-	error = decerrstr;
-	longjmp (termbuf, 3);
-      }
-
-  return (retval);
+  if (value < INT_MIN || value > INT_MAX)
+    return expression_error (expovererr);
+  return (int) value;
 }
 
-int	hex_conv (const char *start, const char *end)
+/* Check before accumulating: even a very long literal must not overflow. */
+static unsigned int number (const char *start, const char *end,
+                            unsigned int base, int digit_error,
+                            unsigned int limit)
 {
-  static int retval;
-
-  /* check for empty expression */
-  if (start >= end)
+  unsigned int value = 0, digit;
+  if (start == end)
+    return expression_error (experrstr);
+  for (; start < end; ++start)
     {
-      error = experrstr;
-      longjmp (termbuf, 1);
+      if (*start >= '0' && *start <= '9') digit = *start - '0';
+      else if (*start >= 'a' && *start <= 'f') digit = *start - 'a' + 10;
+      else if (*start >= 'A' && *start <= 'F') digit = *start - 'A' + 10;
+      else return expression_error (digit_error);
+      if (digit >= base)
+        return expression_error (digit_error);
+      if (value > (limit - digit) / base)
+        return expression_error (expovererr);
+      value = value * base + digit;
     }
-
-  retval = 0;
-
-  for (;
-       start < end;
-       ++start)
-    if ((*start >= '0') &&
-	(*start <= '9'))
-      {
-	retval = (retval << 4) + *start - '0';
-      }
-    else if (*start >= 'A' && *start <= 'F')
-      {
-	/* handle cases separately as cant depend on toupper () */
-	retval = (retval << 4) + *start - 'A' + 10;
-      }
-    else if (*start >= 'a' && *start <= 'f')
-      {
-	retval = (retval << 4) + *start - 'a' + 10;
-      }
-    else
-      {
-	error = hexerrstr;
-	longjmp (termbuf, 4);
-      }
-
-  return (retval);
+  return value;
 }
 
-int	bin_conv (const char *start, const char *end)
+int eval (const char *start, const char *end)
 {
-  static int retval;
+  const char *ptr, *cut = NULL;
+  int paren, level, precedence, expect_operand;
+  int left, right;
+  long long factor;
 
-  /* check for empty expression */
-  if (start >= end)
+  while (start < end && isspace ((unsigned char) *start)) ++start;
+  while (start < end && isspace ((unsigned char) end[-1])) --end;
+  if (start == end)
+    return expression_error (experrstr);
+
+  /* Select the rightmost lowest-precedence binary operator. Unary signs
+     leave us expecting an operand, including after another binary operator. */
+  paren = 0;
+  level = 0;
+  expect_operand = TRUE;
+  for (ptr = start; ptr < end; ++ptr)
     {
-      error = experrstr;
-      longjmp (termbuf, 1);
+      if (isspace ((unsigned char) *ptr)) continue;
+      if (*ptr == '\'')
+        {
+          while (++ptr < end && *ptr != '\'')
+            if (*ptr == '\\' && ptr + 1 < end) ++ptr;
+          if (ptr == end) return expression_error (chrerrstr);
+          expect_operand = FALSE;
+          continue;
+        }
+      if (*ptr == '(') { ++paren; expect_operand = TRUE; continue; }
+      if (*ptr == ')')
+        {
+          if (--paren < 0) return expression_error (experrstr);
+          expect_operand = FALSE;
+          continue;
+        }
+      if ((*ptr == '+' || *ptr == '-' || *ptr == '!') && expect_operand)
+        continue;
+      precedence = 0;
+      switch (*ptr)
+        {
+          case '|': case '^': precedence = 5; break;
+          case '&': precedence = 4; break;
+          case '+': case '-': precedence = 3; break;
+          case '*': case '/': case '%': precedence = 2; break;
+          case '<': case '>':
+            if (ptr + 1 == end || ptr[1] != *ptr)
+              return expression_error (experrstr);
+            precedence = 2;
+            break;
+        }
+      if (precedence)
+        {
+          if (!paren && precedence >= level)
+            { cut = ptr; level = precedence; }
+          if (*ptr == '<' || *ptr == '>') ++ptr;
+          expect_operand = TRUE;
+        }
+      else expect_operand = FALSE;
+    }
+  if (paren || expect_operand)
+    return expression_error (experrstr);
+
+  if (cut != NULL)
+    {
+      left = eval (start, cut);
+      right = eval (cut + ((*cut == '<' || *cut == '>') ? 2 : 1), end);
+      switch (*cut)
+        {
+          case '|': return left | right;
+          case '^': return left ^ right;
+          case '&': return left & right;
+          case '+': return checked_value ((long long) left + right);
+          case '-': return checked_value ((long long) left - right);
+          case '*': return checked_value ((long long) left * right);
+          case '/': case '%':
+            if (!right) return expression_error (experrstr);
+            if (left == INT_MIN && right == -1)
+              return expression_error (expovererr);
+            return *cut == '/' ? left / right : left % right;
+          case '<': case '>':
+            /* Preserve the dialect's four-bit count mask. Multiplication
+               and division avoid undefined/implementation-defined shifts. */
+            factor = 1LL << (right & 15);
+            if (*cut == '<') return checked_value ((long long) left * factor);
+            if (left >= 0) return (int) (left / factor);
+            return (int) (-1 - (-(long long) left - 1) / factor);
+        }
     }
 
-  retval = 0;
+  switch (*start)
+    {
+      case '(': if (end[-1] == ')') return eval (start + 1, end - 1);
+                return expression_error (experrstr);
+      case '!': return ~eval (start + 1, end);
+      case '+': return eval (start + 1, end);
+      case '-':
+        ptr = start + 1;
+        while (ptr < end && isspace ((unsigned char) *ptr)) ++ptr;
+        /* Permit the magnitude of INT_MIN only as a negated literal. */
+        if (ptr < end && (isdigit ((unsigned char) *ptr) || *ptr == '$' || *ptr == '@'))
+          {
+            unsigned int magnitude;
+            unsigned int limit = (unsigned int) INT_MAX + 1U;
+            if (*ptr == '$') magnitude = number (ptr + 1, end, 16, hexerrstr, limit);
+            else if (*ptr == '@') magnitude = number (ptr + 1, end, 2, binerrstr, limit);
+            else magnitude = number (ptr, end, 10, decerrstr, limit);
+            return magnitude == limit ? INT_MIN : -(int) magnitude;
+          }
+        return checked_value (-(long long) eval (start + 1, end));
+      case '$': return hex_conv (start + 1, end);
+      case '@': return bin_conv (start + 1, end);
+      case '\'': return chr_conv (start + 1, end);
+      case '.': if (end - start == 1) return checked_value (genaddr);
+    }
+  if (isdigit ((unsigned char) *start)) return dec_conv (start, end);
+  if (check_name (bound_str (start, end))) return symbol_val (start, end);
+  return expression_error (experrstr);
+}
 
-  for (;
-       start < end;
-       ++start)
-    if ((*start == '0') || (*start == '1'))
-      {
-	retval = (retval << 1) + *start - '0';
-      }
-    else
-      {
-	error = binerrstr;
-	longjmp (termbuf, 5);
-      }
+int dec_conv (const char *start, const char *end)
+{
+  return (int) number (start, end, 10, decerrstr, INT_MAX);
+}
 
-  return (retval);
+int hex_conv (const char *start, const char *end)
+{
+  return (int) number (start, end, 16, hexerrstr, INT_MAX);
+}
+
+int bin_conv (const char *start, const char *end)
+{
+  return (int) number (start, end, 2, binerrstr, INT_MAX);
 }
 
 int	chr_conv (const char *start, const char *end)
