@@ -167,3 +167,10 @@ PC/PCR regressions reject all predecrement and postincrement spellings, includin
 indirect variants. Valid PC displacements and PCR target encodings remain covered
 by the full indexed-postbyte suite. Sanitizer validation also exercises short
 macro names: opcode decoding now reads only characters present in the mnemonic.
+
+Condition-code tests exercise every nonempty flag mask for both set and clear
+pseudo-instructions. CI runs the full suite with both `-fsigned-char` and
+`-funsigned-char` to catch host-dependent plain-char assumptions, including the
+Raspberry Pi failure where complementing an unsigned-char mask produced -256
+instead of the intended byte 0. The encoder uses an unsigned mask and XOR with
+0xFF so its result is always a byte, independent of the default char signedness.

@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.os }} / ${{ matrix.compiler }}
+    name: ${{ matrix.os }} / ${{ matrix.compiler }} / ${{ matrix.char_mode }} char
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -20,6 +20,10 @@ jobs:
           # macOS is temporarily disabled while runner availability is unreliable.
           - os: ubuntu-latest
             compiler: gcc
+            char_mode: signed
+          - os: ubuntu-latest
+            compiler: gcc
+            char_mode: unsigned
     steps:
       - uses: actions/checkout@v6
         with:
@@ -32,6 +36,6 @@ jobs:
           "${{ matrix.compiler }}" --version
           python3 --version
       - name: Build
-        run: make CC=${{ matrix.compiler }} CFLAGS='-std=c11 -g -Wall'
+        run: make CC=${{ matrix.compiler }} CFLAGS='-std=c11 -g -Wall -f${{ matrix.char_mode }}-char'
       - name: Run full test suite
-        run: make test CC=${{ matrix.compiler }} CFLAGS='-std=c11 -g -Wall' PYTHON=python3
+        run: make test CC=${{ matrix.compiler }} CFLAGS='-std=c11 -g -Wall -f${{ matrix.char_mode }}-char' PYTHON=python3
