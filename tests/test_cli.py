@@ -155,3 +155,32 @@ class CommandLineTests(unittest.TestCase):
                 self.assertNotIn('no errors', result.stdout)
                 self.assertIn('in.ex9', files)  # opened successfully, then failed
                 self.assertLessEqual(len(files['in.ex9']), limit)
+
+    def test_ex9_payload_size_validation(self):
+        result, files = self.run_assembler(['in.asm'], {'in.asm': '\torg 0\n\tds 65535\n'})
+        self.success(result)
+        self.assertEqual(decode_ex9(files['in.ex9']), (0, bytes(65535), 0))
+        for source in ('\tds 65536\n', '\tds 65535\n\tdb 1\n',
+                       '\tds 32768\n\tds 32768\n'):
+            with self.subTest(source=source):
+                result, files = self.run_assembler(['in.asm'], {'in.asm': source})
+                self.failure(result, 'Output exceeds EX9 limits')
+                self.assertEqual(files, {})
+
+    def test_ex9_address_fields_are_validated(self):
+        for source in ('\torg 65536\n\tnop\n', '\torg -1\n\tnop\n',
+                       '\texec 65536\n\tnop\n'):
+            with self.subTest(source=source):
+                result, _ = self.run_assembler(['in.asm'], {'in.asm': source})
+                self.failure(result, 'Output exceeds EX9 limits')
+
+    def test_output_size_validation_without_generation(self):
+        for size, valid in [(65535, True), (65536, False)]:
+            with self.subTest(size=size):
+                result, files = self.run_assembler(['-n', 'in.asm'],
+                                                   {'in.asm': f'\tds {size}\n'})
+                if valid:
+                    self.success(result)
+                else:
+                    self.failure(result, 'Output exceeds EX9 limits')
+                self.assertEqual(files, {})

@@ -256,7 +256,7 @@ Obj_ptr	add_macro (
 
   if (NULL != (new_symbol = find_local_sym (sname, 
 					    strend (sname), 
-					    VALUE,
+					    VALUE | MACRO,
 					    block)))
     {
       if (1 >= pass)
@@ -264,7 +264,7 @@ Obj_ptr	add_macro (
 	  error = deferrstr;
 	  return NULL;
 	}
-      else if (new_symbol->var.mac.no_params == params)
+      else if ((new_symbol->type & MACRO) && new_symbol->var.mac.no_params == params)
 	{
 	  return NULL;
 	}

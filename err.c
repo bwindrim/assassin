@@ -42,5 +42,7 @@ char	*errtext [] =
 	"Symbol undefined on previous pass!",
 	"Incomplete name path",
 	"Invalid block name",
-	"Exec address already set"
+	"Exec address already set",
+	"Macro text too long",
+	"Missing ENDM"
 	};

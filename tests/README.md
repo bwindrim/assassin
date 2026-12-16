@@ -138,3 +138,17 @@ Future milestones can cover additional expression and macro edge cases.
 The file-size-limit tests require POSIX resource limits.
 Updating expected bytes should require an explanation of the intended encoding;
 a passing run alone is not a reason to regenerate expectations.
+
+Macro safety regressions test expansion immediately below and above the text
+buffer limit, repeated arguments, missing ENDM, exact directive matching,
+case-insensitive terminators, labeled terminators (with and without a colon),
+nested definitions and duplicate names. Argument storage and expansion copies
+are bounded; malformed definitions now fail immediately with a source diagnostic
+instead of swallowing input or emitting a malformed object.
+
+EX9 size regressions accept a 65,535-byte payload and reject larger payloads,
+including overflow accumulated across directives. They also reject invalid load
+and execution addresses and check size validation with `-n`. The generator checks
+the actual payload length against the declared length before completing output.
+These checks validate the EX9 fields; they do not define wraparound or relocation
+semantics for backward ORG or code spanning the end of the CPU address space.

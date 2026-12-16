@@ -25,6 +25,32 @@
 #include "macro.h"
 
 
+static void macro_failure (int code, const char *fname, int lno)
+{
+  fprintf (stderr, err2frmstr, fname, lno, errtext [code]);
+  exit (1);
+}
+
+/* Copy into a bounded buffer, always leaving room for the terminating NUL. */
+static void append_text (char **dst, char *end, const char *src,
+                         const char *fname, int lno)
+{
+  size_t length = strlen (src);
+  if (length >= (size_t) (end - *dst))
+    macro_failure (maclongerr, fname, lno);
+  memcpy (*dst, src, length + 1);
+  *dst += length;
+}
+
+static int directive_is (const char *ptr, const char *word)
+{
+  while (*word)
+    if (toupper ((unsigned char) *ptr++) != *word++)
+      return 0;
+  return *ptr == NUL || isspace ((unsigned char) *ptr) || *ptr == ';';
+}
+
+
 void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
 {
   static char	*ptr;
@@ -65,6 +91,8 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
   }
 
   new_mac = add_macro (strupper (curr_name), param_ptr - param, *block_ptr);
+  if (error)
+    macro_failure (error, fname, lno);
   curr_line = NULL;
 
 
@@ -75,20 +103,25 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
     {
       outline (linebuffer, fname, lno);
 
-      if (!fgets (linebuffer, TEXT_BUFF_SIZE, inp))
-	break;
+      if (inp == NULL || !fgets (linebuffer, TEXT_BUFF_SIZE, inp))
+        macro_failure (macenderr, fname, lno);
+      ++lno;
+      if (strchr (linebuffer, '\n') == NULL && !feof (inp))
+        macro_failure (maclongerr, fname, lno);
 
       ptr = linebuffer;
 
-      if (*ptr != ';' && !isspace (*ptr))
+      if (*ptr != ';' && !isspace ((unsigned char) *ptr))
 	{
 	  while (*ptr && !isspace (*ptr) && (*ptr != COLON))
+	    ++ptr;
+	  if (*ptr == COLON)
 	    ++ptr;
 	}
 
       skipspace (&ptr);
 
-      if (0 == strncmp (ptr, "endm", 4))
+      if (*linebuffer != ';' && directive_is (ptr, "ENDM"))
 	{
 	  if (*linebuffer != ';' && !isspace (*linebuffer))
 	    error = endmerrstr;
@@ -96,7 +129,7 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
 	  break;
 	}
 
-      if (0 == strncmp (ptr, "macro", 5))
+      if (*linebuffer != ';' && directive_is (ptr, "MACRO"))
 	{
 	  error = defmerrstr;
 	  break;
@@ -132,13 +165,15 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
 	}
 
       if (error)
-        break;
+        macro_failure (error, fname, lno);
       if (1 < pass)
         continue; /* Validate parameters on both passes; store lines only once. */
 
       new_line = (Line_ptr) malloc (sizeof (struct macline)
 				      + strlen (linebuffer)
 				     );
+      if (new_line == NULL)
+        macro_failure (memerrstr, fname, lno);
       new_line->next_line = NULL;
 
       if (NULL == curr_line)
@@ -153,6 +188,8 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
       error = noerror;
     }
 
+  if (error)
+    macro_failure (error, fname, lno);
 }
 
 
@@ -166,6 +203,7 @@ void	exp_macro (Obj_ptr macro, const char *fname, int lno)
 {
   char	exp_buff [TEXT_BUFF_SIZE];
   char	param_buff [TEXT_BUFF_SIZE];
+  char count_buff [16];
   char	**param_ptr, *param [MAX_MACRO_PARAMS];
   char	*src, *dst;
   Line_ptr line;
@@ -189,21 +227,17 @@ void	exp_macro (Obj_ptr macro, const char *fname, int lno)
       if (NULL == (src = next_field ()))
         break;
 
-      strcpy (dst, src);
       *param_ptr = dst;
-      dst = strend (dst) + 1;
+      append_text (&dst, param_buff + sizeof (param_buff), src, fname, lno);
+      ++dst;
     }
 
-  param [0] = strcpy (dst, "?");
-  dst = strend (dst) + 1;
-
+  param [0] = "?";
   param_count = param_ptr - param;
-  sprintf (dst, "%d", param_count - 3);
-  param [1] = dst;
-  dst = strend (dst) + 1;
-
-  strcpy (dst, addr_str);
+  snprintf (count_buff, sizeof (count_buff), "%d", param_count - 3);
+  param [1] = count_buff;
   param [2] = dst;
+  append_text (&dst, param_buff + sizeof (param_buff), addr_str, fname, lno);
 
   for (line = macro->var.mac.lines;
        NULL != line;
@@ -221,8 +255,8 @@ void	exp_macro (Obj_ptr macro, const char *fname, int lno)
 
 	      if (0 <= param_num && param_count > param_num)
 		{
-		  strcpy (dst, param [param_num]);
-		  dst = strend (dst);
+                  append_text (&dst, exp_buff + sizeof (exp_buff),
+                               param [param_num], fname, lno);
 		  ++src;
 		}
 	      else
@@ -233,6 +267,8 @@ void	exp_macro (Obj_ptr macro, const char *fname, int lno)
 	    }
 	  else
 	    {
+              if (dst >= exp_buff + sizeof (exp_buff) - 1)
+                macro_failure (maclongerr, fname, lno);
 	      *dst++ = *src++;
 	    }
 	}

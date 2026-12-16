@@ -23,6 +23,20 @@ byte genbuffer [GEN_BUFF_SIZE];
 byte_ptr	genptr;
 
 static FILE    *gen_file;
+static unsigned int written_length;
+
+static void size_failure (void)
+{
+  fprintf (stderr, "** Error -  Output exceeds EX9 limits.\n");
+  exit (1);
+}
+
+static void count_code (unsigned int length)
+{
+  if (length > 65535U || code_length > 65535U - length)
+    size_failure ();
+  code_length += length;
+}
 
 static void write_failure (void)
 {
@@ -41,6 +55,8 @@ void	gen_init(unsigned int address)
 
 void	gen_org (unsigned int address)
 {
+  if (address > 65535U)
+    size_failure ();
   if (genaddr == load_addr)
     {
       load_addr =
@@ -53,6 +69,8 @@ void	gen_org (unsigned int address)
 
 void gen_exec (unsigned int address)
 {
+    if (address > 65535U)
+      size_failure ();
     error = noerror;
 
     if (load_addr == exe_addr)
@@ -109,10 +127,17 @@ void	dumpcode (void)
   if (length > 0)
     {
       if (!gen)
-        code_length += length;
+        {
+          if (pass <= 1) count_code (length);
+        }
       else
-	if ((size_t) length != fwrite (genbuffer, 1, length, gen_file))
-          write_failure ();
+        {
+          if (written_length > 65535U - (unsigned int) length)
+            size_failure ();
+          if ((size_t) length != fwrite (genbuffer, 1, length, gen_file))
+            write_failure ();
+          written_length += length;
+        }
 
       genaddr += length;
       genptr = genbuffer;
@@ -126,7 +151,7 @@ void	flushcode (void)
        deferrstr == error))
     {
       if (!gen)
-        code_length += genptr - genbuffer;
+        { if (pass <= 1) count_code (genptr - genbuffer); }
 
       genaddr += genptr - genbuffer;
     }
@@ -147,6 +172,9 @@ void	gen_open (const char *filename)
   size_t length;
   char *buffer;
 
+  if (code_length > 65535U || load_addr > 65535U || exe_addr > 65535U)
+    size_failure ();
+  written_length = 0;
   base = base ? base + 1 : filename;
   dot = strrchr (base, '.');
   length = (dot && dot != base) ? (size_t) (dot - filename) : strlen (filename);
@@ -172,6 +200,8 @@ void	gen_open (const char *filename)
 
 void gen_close (void)
 {
+    if (exe_addr > 65535U || written_length != code_length)
+      size_failure ();
     fputmw (gen_file, exe_addr);
     if (fclose (gen_file) == EOF)
       write_failure ();
@@ -182,12 +212,15 @@ void	dumpblock (void)
 
   if (!gen)
     {
-      code_length += nextaddr - genaddr;
+      if (pass <= 1) count_code (nextaddr - genaddr);
       genaddr = nextaddr;
     }
   else
     while (genaddr < nextaddr)
       {
+        if (written_length == 65535U)
+          size_failure ();
+        ++written_length;
 	if (putc (0, gen_file) == EOF)
 	  write_failure ();
 	++genaddr;

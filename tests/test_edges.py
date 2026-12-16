@@ -38,3 +38,33 @@ class EdgeTests(AssemblerHarness):
         ]:
             with self.subTest(source=source):
                 self.assemble(b'\torg $1000\n' + source, diagnostic=message)
+
+    def test_macro_expansion_length_limit(self):
+        prefix = b'm\tmacro p\n\tdb ?p,?p,?p\n\tendm\n\torg $1000\n'
+        self.assemble(prefix + b'\tm "' + b'A' * 100 + b'"\n',
+                      diagnostic='Macro text too long')
+        # Repetition that fits is still expanded normally.
+        self.assemble(prefix + b'\tm "' + b'A' * 80 + b'"\n', '41' * 240)
+        self.assemble(prefix + b'\tm "' + b'A' * 81 + b'"\n',
+                      diagnostic='Macro text too long')
+
+    def test_case_insensitive_macro_terminator(self):
+        for endm in (b'ENDM', b'EnDm'):
+            with self.subTest(endm=endm):
+                self.assemble(b'm\tMACRO\n\tnop\n\t' + endm +
+                              b' ; terminator\n\torg $1000\n\tm\n\trts\n', '12 39')
+
+    def test_malformed_macro_definitions(self):
+        cases = [
+            (b'm\tmacro\n\tnop\n', 'Missing ENDM'),
+            (b'm\tmacro\n\tnop\n\tendmore\n', 'Missing ENDM'),
+            (b'm\tmacro\nn\tMACRO\n\tendm\n\tendm\n', "Can't nest macro definitions"),
+            (b'm\tmacro\nlabel\tendm\n', "Can't label ENDM"),
+            (b'm\tmacro\nlabel:\tENDM\n', "Can't label ENDM"),
+            (b'm\tmacro\n\tnop\n\tendm\nm\tmacro\n\trts\n\tendm\n\tm\n',
+             'Symbol already defined'),
+            (b'M\tequ 1\nm\tmacro\n\tnop\n\tendm\n', 'Symbol already defined'),
+        ]
+        for source, message in cases:
+            with self.subTest(source=source):
+                self.assemble(b'\torg $1000\n' + source, diagnostic=message)

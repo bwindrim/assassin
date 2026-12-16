@@ -42,4 +42,7 @@
 #define noblkerr   41
 #define exeadderr  42
 
+#define maclongerr 43
+#define macenderr 44
+
 extern char *errtext [];
