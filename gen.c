@@ -221,6 +221,7 @@ void	gen_open (const char *filename)
   if (NULL == (gen_file = fopen (buffer, "wb")))
     {
       fprintf (stderr, filerrstr, buffer, "writing");
+      free (buffer);
       exit (1);
     }
 

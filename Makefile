@@ -1,6 +1,7 @@
 target=as6809
 
-objects=addr.o \
+objects=memory.o \
+	addr.o \
 	as.o \
 	defop.o \
 	err.o \

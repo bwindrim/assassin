@@ -18,6 +18,8 @@
 #define	GEN_BUFF_SIZE		256
 #define	TEXT_BUFF_SIZE		256
 #define MAX_MACRO_PARAMS	16
+#define MAX_INCLUDE_DEPTH 32 /* Active source files, including the top-level file. */
+#define MAX_MACRO_DEPTH 32
 
 #define BYTELOAD  1
 #define BYTESTORE 2

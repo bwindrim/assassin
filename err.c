@@ -49,5 +49,8 @@ char	*errtext [] =
 	"Value out of word range",
 	"ORG cannot move backwards",
 	"Address exceeds 16-bit address space",
-	"Negative storage reservation"
+	"Negative storage reservation",
+	"Include nesting limit exceeded",
+	"Macro expansion nesting limit exceeded",
+	"Source line too long"
 	};

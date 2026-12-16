@@ -1,3 +1,4 @@
+#include "memory.h"
 /********************************
  *				*
  *   Assassin - 6809 assembler	*
@@ -43,6 +44,9 @@ int	main (int argc, char *argv[])
   static outbuffer [16],
 	 errbuffer [16];
 */
+
+    if (atexit (assembly_cleanup) != 0)
+      return 1;
 
     /* parse command-line options */
     if (-1 == parse_opt (table, TABLE_SIZE, &argc, argv))

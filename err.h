@@ -49,5 +49,9 @@
 #define orgbackerr 47
 #define addrwraperr 48
 #define reservnegerr 49
+#define incldeptherr 50
+#define macdeptherr 51
+
+#define linelongerr 52
 
 extern char *errtext [];

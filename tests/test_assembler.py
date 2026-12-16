@@ -1,6 +1,7 @@
 """Black-box tests of the C assembler; expected instruction bytes are literal."""
 from pathlib import Path
 import struct
+import re
 import subprocess
 import tempfile
 import unittest
@@ -33,7 +34,7 @@ class Ex9DecoderTests(unittest.TestCase):
 
 class AssemblerHarness(unittest.TestCase):
     def assemble(self, source, expected=None, load=0x1000, execution=None,
-                 files=None, diagnostic=None):
+                 files=None, diagnostic=None, diagnostic_file="input.asm"):
         # Relative fixture paths keep each assembly isolated and diagnostics short.
         with tempfile.TemporaryDirectory(prefix="assassin-test-") as directory:
             work = Path(directory)
@@ -53,8 +54,9 @@ class AssemblerHarness(unittest.TestCase):
                 # A signal/crash is never an acceptable diagnostic failure.
                 self.assertEqual(result.returncode, 1, context)
                 self.assertIn(diagnostic, result.stderr, context)
-                self.assertIn("input.asm", result.stderr, context)
-                self.assertRegex(result.stderr, r'"input\.asm", line \d+,', context)
+                self.assertIn(diagnostic_file, result.stderr, context)
+                self.assertRegex(result.stderr,
+                                 '"' + re.escape(diagnostic_file) + r'", line \d+,', context)
                 return
             self.assertEqual(result.returncode, 0, context)
             output = work / "out.ex9"

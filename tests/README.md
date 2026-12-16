@@ -191,3 +191,46 @@ emitted and no instruction, string, word or reservation may cross that boundary.
 Negative DS/DEFS reservations are rejected. These errors include source locations
 and also apply with `-n`. Generation errors are preserved through instruction
 selection so that opcode handlers cannot silently clear a boundary violation.
+
+Nesting is limited to 32 active source files (including the top-level file, but
+not stdin) and 32 active macro expansions. The compile-time limits are
+`MAX_INCLUDE_DEPTH` and `MAX_MACRO_DEPTH` in `const.h`. Exceeding either limit
+terminates assembly with a filename/line diagnostic before recursing further.
+Counters unwind normally, so sequential includes and macro calls do not consume
+the nesting budget, and both assembly passes start with the full budget.
+
+`test_depth.py` checks nesting just below, exactly at and above each limit,
+sequential reuse, direct and indirect cycles, and mixed include/macro recursion.
+Separate cycle detection is not required for bounded execution: cycles stop at
+the applicable limit. It could provide earlier, more specific diagnostics later;
+a global visited-file set would incorrectly reject repeated sequential includes.
+
+Physical source lines must fit in 255 bytes, including LF or CRLF when present.
+A final line without a newline may occupy all 255 bytes. Oversized lines in
+files, includes, stdin and macro definitions terminate assembly with `Source line
+too long` and the source filename/line, before any fragment is parsed. Tests cover
+boundary lines, final lines without newlines and oversized comments as well as
+macro definitions and included sources. The limit counts bytes, not characters.
+
+Parser text and temporary label names now belong to each parsing invocation's
+stack frame; nested parsing restores the parent parser pointers. Symbol and block
+names are copied when inserted. Persistent objects, names and macro lines are
+tracked by a separate assembly allocation list and released by an atexit cleanup,
+including on fatal exit paths. Cleanup never traverses the shared symbol links.
+The output filename buffer is freed on both successful and failed file opens.
+
+`test_ownership.py` exercises thousands of persistent names across both passes,
+macro-generated named blocks, and fatal failure after allocating symbols and macro
+bodies. Run sanitizer builds with:
+
+```
+make -B CC=clang CFLAGS='-std=c11 -g -Wall -Werror -fsanitize=address,undefined' LDFLAGS='-g -fsanitize=address,undefined'
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 make test
+```
+
+On this Mac, Apple AddressSanitizer rejects `detect_leaks=1` as unsupported.
+The full 98-test suite passes with `detect_leaks=0`; separate macOS `leaks --atExit`
+checks report zero leaked bytes for 2,000 symbols, the complete protothread example
+and fatal malformed-macro cleanup. Full-suite LeakSanitizer validation needs a
+supported runtime, such as Linux. Leak detection must not be claimed from the
+AddressSanitizer-only run.

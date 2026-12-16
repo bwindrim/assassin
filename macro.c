@@ -1,3 +1,4 @@
+#include "memory.h"
 /********************************
  *				*
  *   Assassin - 6809 assembler	*
@@ -24,6 +25,7 @@
 
 #include "macro.h"
 
+static unsigned int expansion_depth;
 
 static void macro_failure (int code, const char *fname, int lno)
 {
@@ -106,8 +108,9 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
       if (inp == NULL || !fgets (linebuffer, TEXT_BUFF_SIZE, inp))
         macro_failure (macenderr, fname, lno);
       ++lno;
-      if (strchr (linebuffer, '\n') == NULL && !feof (inp))
-        macro_failure (maclongerr, fname, lno);
+      if (strchr (linebuffer, '\n') == NULL &&
+          strlen (linebuffer) == TEXT_BUFF_SIZE - 1 && fgetc (inp) != EOF)
+        macro_failure (linelongerr, fname, lno);
 
       ptr = linebuffer;
 
@@ -169,7 +172,7 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
       if (1 < pass)
         continue; /* Validate parameters on both passes; store lines only once. */
 
-      new_line = (Line_ptr) malloc (sizeof (struct macline)
+      new_line = (Line_ptr) assembly_alloc (sizeof (struct macline)
 				      + strlen (linebuffer)
 				     );
       if (new_line == NULL)
@@ -210,6 +213,9 @@ void	exp_macro (Obj_ptr macro, const char *fname, int lno)
   int	param_count, param_num;
   int	save_list;
 
+  if (expansion_depth >= MAX_MACRO_DEPTH)
+    macro_failure (macdeptherr, fname, lno);
+  ++expansion_depth;
 
   /* set list = exp_flag during macro expansion */
   save_list = list;
@@ -283,4 +289,5 @@ void	exp_macro (Obj_ptr macro, const char *fname, int lno)
 
   /* restore list_flag */
   list = save_list;
+  --expansion_depth;
 }

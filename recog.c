@@ -32,6 +32,18 @@ char	*curr_name,
 	*op_str,
 	*addr_str;
 
+static unsigned int file_depth;
+
+static void parse_include (const char *filename, const char *from, int lno)
+{
+  if (file_depth >= MAX_INCLUDE_DEPTH)
+    {
+      fprintf (stderr, err2frmstr, from, lno, errtext [incldeptherr]);
+      exit (1);
+    }
+  parse_file (filename);
+}
+
 static bool	checkrest(const char *str)
 {
   do
@@ -124,10 +136,9 @@ static void	end_line (
 }
 
 
-static void	split_line (char *buffer)
+static void	split_line (char *buffer, char *loc_buf, char *name)
 {
-  static char *ch, *name;
-  char *loc_buf = malloc(TEXT_BUFF_SIZE);/* accessed after return */
+  char *ch;
   static bool quote_flag;
 
   curr_name = NULL;
@@ -137,12 +148,6 @@ static void	split_line (char *buffer)
       for (ch = buffer;
 	   *ch && !isspace (*ch) && (*ch != COLON);
 	   ++ch) ;
-
-      if (NULL == (name = (char_ptr) malloc ((ch - buffer) + 1)))
-	{
-	  error = memerrstr;
-	  return;
-	}
 
       for (ch = name;
            *buffer && !isspace (*buffer) && (*buffer != COLON);
@@ -155,7 +160,7 @@ static void	split_line (char *buffer)
       else
 	curr_name = name;
 
-      ++buffer;
+      if (*buffer) ++buffer;
     }
 
   skipspace (&buffer);
@@ -194,7 +199,7 @@ if (0 == pass)
 }
 
 
-void	parse (
+static void parse_line (
 	       char	*linebuffer,
 	       FILE	*inp,
 	       const char    *fname,
@@ -212,7 +217,9 @@ if (NULL == fname || 0 == strlen(fname))
   nextaddr = 0;
   forward_sym = FALSE;
 
-  split_line (linebuffer);
+  char loc_buf [TEXT_BUFF_SIZE + 1];
+  char name [TEXT_BUFF_SIZE];
+  split_line (linebuffer, loc_buf, name);
   
 /*  if (error)
     {
@@ -417,7 +424,7 @@ if (NULL == fname || 0 == strlen(fname))
 		{
 		  error = noerror;
 		  end_line (linebuffer, fname, lno);
-		  parse_file (strip_quotes (addr_str));
+		  parse_include (strip_quotes (addr_str), fname, lno);
 
 		  return;
 		}
@@ -644,6 +651,16 @@ if (NULL == fname || 0 == strlen(fname))
 }
 
 
+void parse (char *linebuffer, FILE *inp, const char *fname, int lno)
+{
+  char *saved_name = curr_name, *saved_op = op_str, *saved_addr = addr_str;
+  parse_line (linebuffer, inp, fname, lno);
+  curr_name = saved_name;
+  op_str = saved_op;
+  addr_str = saved_addr;
+}
+
+
 void	parse_stream (
 		      FILE	*fp,
 		      const char    *fname
@@ -659,6 +676,16 @@ void	parse_stream (
     {
 
       ++local_count;
+      if (strchr (textbuffer, '\n') == NULL &&
+          strlen (textbuffer) == TEXT_BUFF_SIZE - 1)
+        {
+          int next = fgetc (fp);
+          if (next != EOF)
+            {
+              fprintf (stderr, err2frmstr, fname, local_count, errtext [linelongerr]);
+              exit (1);
+            }
+        }
       parse (textbuffer, fp, fname, local_count);
       ++lcount;
     }
@@ -685,6 +712,8 @@ void	parse_file (const char *filename)
       exit (1);
     }
  
+    ++file_depth;
     parse_stream (inp, filename);
+    --file_depth;
 	fclose (inp);
 }
