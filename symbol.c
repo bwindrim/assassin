@@ -19,48 +19,15 @@
 #include "search.h"
 #include "symbol.h"
 
-Object	root_block = {
-		       BLOCK,
-		       NULL,
-		       "ROOT",
-		       {
-			   &root_block,
-			   NULL
-		       }
-		     };
+Object root_block = {
+    .type = BLOCK,
+    .next = NULL,
+    .name = "ROOT",
+    .var.blk = { &root_block, NULL }
+};
 
 Obj_ptr	block_stack [BLOCK_STACK_SIZE] = { NULL, &root_block },
 	*block_ptr		       = block_stack + 1;
-
-static void dump_obj (
-		      Obj_ptr obj,
-		      int level
-		      )
-{
-    Obj_ptr obj_ptr;
-    static int i;
-
-    for (i = level;
-	 i;
-	 --i)
-	fprintf (stderr, "\t");
-
-    if (BLOCK == obj->type && NULL != obj->var.blk.insert)
-    {
-	fprintf (stderr, "%s\n", obj->name ? obj->name : "NULL");
-
-	for (obj_ptr = obj->var.blk.contents;
-	     obj_ptr != obj->var.blk.insert->next;
-	     obj_ptr = obj_ptr->next)
-        {
-	    dump_obj (obj_ptr, level + 1);
-        }
-    }
-    else if (obj->type & VALUE)
-    {
-	fprintf (stderr, "%s = %x\n", obj->name, obj->var.sym.value);
-    }
-}
 
 Obj_ptr	find_local_sym (
     const char	*start,

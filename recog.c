@@ -654,7 +654,6 @@ void	parse_stream (
 
    while (fgets (textbuffer, TEXT_BUFF_SIZE, fp))
     {
-/*      if (debug) dump_obj (&root_block, 0);*/
 
       ++local_count;
       parse (textbuffer, fp, fname, local_count);
