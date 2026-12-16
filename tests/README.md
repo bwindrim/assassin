@@ -121,7 +121,20 @@ permission tricks or an actually full disk. Limits never affect the parent.
 The generator now checks short `fwrite`, failed `putc`, and failed `fclose`, exits
 with status 1 and reports a write error. A partial output may remain after failure.
 
-Future milestones can cover additional expression and macro edge cases and
-cross-platform CI. The file-size-limit tests require POSIX resource limits.
+The [CI workflow](../.github/workflows/ci.yml) builds from a fresh checkout and
+runs the entire suite on `macos-latest` with Clang and `ubuntu-latest` with GCC,
+using Python 3.13. Builds explicitly select C11 so newer compiler defaults do
+not change the language dialect. It runs on pushes, pull requests and manual
+dispatch; both platforms finish independently if one fails. Tests need no pip
+dependencies, sibling checkout or secrets. POSIX file-size-limit tests run on
+both platforms, including output write failures.
+
+To reproduce the CI commands locally, run `make CC=clang CFLAGS='-std=c11 -g -Wall'`
+followed by `make test CC=clang CFLAGS='-std=c11 -g -Wall' PYTHON=python3` (use
+`CC=gcc` on Linux). Use `make -B` for the build when changing compiler or flags
+in an existing checkout.
+
+Future milestones can cover additional expression and macro edge cases.
+The file-size-limit tests require POSIX resource limits.
 Updating expected bytes should require an explanation of the intended encoding;
 a passing run alone is not a reason to regenerate expectations.
