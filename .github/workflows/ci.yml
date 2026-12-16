@@ -17,8 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            compiler: clang
+          # macOS is temporarily disabled while runner availability is unreliable.
           - os: ubuntu-latest
             compiler: gcc
     steps:

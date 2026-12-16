@@ -13,4 +13,4 @@ Run the C assembler's test suite with `make test` (requires Python 3).
 See [tests/README.md](tests/README.md) for coverage and fixture provenance.
 
 [GitHub Actions](.github/workflows/ci.yml) builds and runs the full test suite on
-macOS with Clang and Linux with GCC for pushes and pull requests.
+Linux with GCC for pushes and pull requests. macOS CI is temporarily disabled.
