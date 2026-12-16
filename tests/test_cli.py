@@ -10,9 +10,11 @@ from test_assembler import ROOT, decode_ex9
 
 
 class CommandLineTests(unittest.TestCase):
-    def run_assembler(self, args, files=None, stdin='', file_limit=None):
+    def run_assembler(self, args, files=None, stdin='', file_limit=None, directories=()):
         with tempfile.TemporaryDirectory(prefix='assassin-cli-') as directory:
             work = Path(directory)
+            for name in directories:
+                (work / name).mkdir(parents=True)
             for name, data in (files or {}).items():
                 path = work / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -24,6 +26,7 @@ class CommandLineTests(unittest.TestCase):
             result = subprocess.run([str(ROOT / 'as6809'), *args], cwd=work,
                                     input=stdin, text=True, capture_output=True, timeout=10,
                                     preexec_fn=limit_output if file_limit is not None else None)
+            self.assertEqual(list(work.rglob('*.tmp.*')), [], result.stderr)
             outputs = {str(p.relative_to(work)): p.read_bytes()
                        for p in work.rglob('*.ex9') if p.is_file()}
             return result, outputs
@@ -153,8 +156,7 @@ class CommandLineTests(unittest.TestCase):
                 result, files = self.run_assembler(['in.asm'], {'in.asm': source}, file_limit=limit)
                 self.failure(result, 'Write failure on output file')
                 self.assertNotIn('no errors', result.stdout)
-                self.assertIn('in.ex9', files)  # opened successfully, then failed
-                self.assertLessEqual(len(files['in.ex9']), limit)
+                self.assertEqual(files, {})
 
     def test_ex9_payload_size_validation(self):
         result, files = self.run_assembler(['in.asm'], {'in.asm': '\torg 0\n\tds 65535\n'})
@@ -202,4 +204,49 @@ class CommandLineTests(unittest.TestCase):
         result, files = self.run_assembler([], stdin=';' + 'x'*255 + '\n\tnop\n')
         self.failure(result, 'Source line too long')
         self.assertIn('"STDIN", line 1,', result.stderr)
+        self.assertEqual(files, {})
+
+    def test_failed_assembly_preserves_previous_output(self):
+        for source, message in [
+            ('\tnop\n\tdb 256\n\trts\n', 'Value out of byte range'),
+            ('\tldx #missing\n', 'Undefined Symbol'),
+            ('m\tmacro\n\tnop\n', 'Missing ENDM'),
+            ('\tdb 256\n\tdw missing\n', 'Undefined Symbol'),
+        ]:
+            for previous in (False, True):
+                with self.subTest(source=source, previous=previous):
+                    inputs = {'in.asm': source}
+                    if previous: inputs['in.ex9'] = 'PREVIOUS OUTPUT'
+                    result, files = self.run_assembler(['in.asm'], inputs)
+                    self.failure(result, message)
+                    self.assertNotIn('Output exceeds EX9 limits', result.stderr)
+                    self.assertEqual(files, {'in.ex9': b'PREVIOUS OUTPUT'} if previous else {})
+
+    def test_success_replaces_previous_output(self):
+        result, files = self.run_assembler(['in.asm'],
+                                           {'in.asm': '\tnop\n', 'in.ex9': 'PREVIOUS'})
+        self.success(result)
+        self.assertEqual(decode_ex9(files['in.ex9']), (0, b'\x12', 0))
+
+    def test_write_failure_preserves_previous_output(self):
+        for limit in (0, 5):
+            with self.subTest(limit=limit):
+                result, files = self.run_assembler(['in.asm'],
+                    {'in.asm': '\tnop\n', 'in.ex9': 'PREVIOUS'}, file_limit=limit)
+                self.failure(result, 'Write failure on output file')
+                self.assertEqual(files, {'in.ex9': b'PREVIOUS'})
+
+    def test_publish_failure_removes_temporary_output(self):
+        result, files = self.run_assembler(['in.asm'], {'in.asm': '\tnop\n'},
+                                           directories=('in.ex9',))
+        self.failure(result, "Can't publish output file")
+        self.assertEqual(files, {})
+
+    def test_multiple_source_errors_keep_summary(self):
+        result, files = self.run_assembler(['in.asm'],
+            {'in.asm': '\tdb 256\n\tdw missing\n'})
+        self.failure(result, 'Undefined Symbol')
+        self.assertIn('Value out of byte range', result.stderr)
+        self.assertIn('2 errors', result.stdout)
+        self.assertNotIn('Output exceeds EX9 limits', result.stderr)
         self.assertEqual(files, {})

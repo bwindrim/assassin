@@ -119,7 +119,7 @@ ignored. They fail real writes after a successful open, including buffered close
 large emitted code and reserved-space filling, without requiring `/dev/full`,
 permission tricks or an actually full disk. Limits never affect the parent.
 The generator now checks short `fwrite`, failed `putc`, and failed `fclose`, exits
-with status 1 and reports a write error. A partial output may remain after failure.
+with status 1 and reports a write error. Failed output is discarded; an existing destination is preserved.
 
 The [CI workflow](../.github/workflows/ci.yml) builds from a fresh checkout and
 runs the entire suite on `ubuntu-latest` with GCC (macOS CI is temporarily disabled),
@@ -234,3 +234,14 @@ checks report zero leaked bytes for 2,000 symbols, the complete protothread exam
 and fatal malformed-macro cleanup. Full-suite LeakSanitizer validation needs a
 supported runtime, such as Linux. Leak detection must not be claimed from the
 AddressSanitizer-only run.
+
+
+Output is assembled into a uniquely named temporary file beside the destination.
+Source errors discard that file before output-consistency checks. Only a successful
+assembly, payload validation and checked close permit renaming it over the final
+EX9. An atexit handler closes and removes pending output on fatal exits. Tests
+cover existing-file preservation, no new output on source failures, multiple-error
+summaries, successful replacement, write/close failures and rename failures; CLI
+tests also check for leftover temporary files. Abrupt process termination (for
+example SIGKILL) can leave a temporary file, but does not publish it as the final
+EX9. This provides atomic publication, not power-loss durability guarantees.

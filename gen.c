@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 /********************************
  *				*
  *   Assassin - 6809 assembler	*
@@ -12,6 +13,8 @@
 #include <setjmp.h>
 #include <string.h>
 #include <stdlib.h>
+#include <unistd.h>
+#include "memory.h"
 
 #include "const.h"
 #include "typedefs.h"
@@ -23,6 +26,15 @@ byte genbuffer [GEN_BUFF_SIZE];
 byte_ptr	genptr;
 
 static FILE    *gen_file;
+static char *output_name, *temporary_name;
+
+void gen_abort (void)
+{
+  if (gen_file)
+    { fclose (gen_file); gen_file = NULL; }
+  if (temporary_name)
+    { unlink (temporary_name); temporary_name = NULL; }
+}
 static unsigned int written_length;
 static int emission_error;
 
@@ -202,6 +214,7 @@ void	gen_open (const char *filename)
   const char *dot;
   size_t length;
   char *buffer;
+  int fd;
 
   if (code_length > 65535U || load_addr > 65535U || exe_addr > 65535U)
     size_failure ();
@@ -209,34 +222,49 @@ void	gen_open (const char *filename)
   base = base ? base + 1 : filename;
   dot = strrchr (base, '.');
   length = (dot && dot != base) ? (size_t) (dot - filename) : strlen (filename);
-  buffer = malloc (length + sizeof (".ex9"));
-  if (buffer == NULL)
-    {
-      fprintf (stderr, errfrmstr, errtext [memerrstr]);
-      exit (1);
-    }
+  buffer = assembly_alloc (length + sizeof (".ex9"));
   memcpy (buffer, filename, length);
   strcpy (buffer + length, ".ex9");
 
-  if (NULL == (gen_file = fopen (buffer, "wb")))
+  output_name = buffer;
+  temporary_name = assembly_alloc (strlen (buffer) + sizeof (".tmp.XXXXXX"));
+  strcpy (temporary_name, buffer);
+  strcat (temporary_name, ".tmp.XXXXXX");
+  if (atexit (gen_abort) != 0)
+    { temporary_name = NULL; write_failure (); }
+  fd = mkstemp (temporary_name);
+  if (fd == -1)
     {
-      fprintf (stderr, filerrstr, buffer, "writing");
-      free (buffer);
+      fprintf (stderr, filerrstr, output_name, "writing");
+      temporary_name = NULL;
       exit (1);
     }
+  gen_file = fdopen (fd, "wb");
+  if (gen_file == NULL)
+    { close (fd); write_failure (); }
 
-  free (buffer);
   fputmw (gen_file, load_addr);
   fputmw (gen_file, code_length);
 }
 
 void gen_close (void)
 {
+    if (err_count)
+      { gen_abort (); return; }
     if (exe_addr > 65535U || written_length != code_length)
       size_failure ();
     fputmw (gen_file, exe_addr);
-    if (fclose (gen_file) == EOF)
-      write_failure ();
+    {
+      FILE *file = gen_file;
+      gen_file = NULL;
+      if (fclose (file) == EOF) write_failure ();
+    }
+    if (rename (temporary_name, output_name) != 0)
+      {
+        fprintf (stderr, "** Error -  Can't publish output file %s.\n", output_name);
+        exit (1);
+      }
+    temporary_name = NULL;
 }
 
 void	dumpblock (void)

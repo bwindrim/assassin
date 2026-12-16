@@ -31,3 +31,5 @@ extern void fputmw (FILE *fp, unsigned int word);
 extern void gen_open (const char *filename);
 extern void gen_close (void);
 extern void dumpblock (void);
+
+extern void gen_abort (void);
