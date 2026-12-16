@@ -116,8 +116,8 @@
 #define BA 0x4142
 #define BB 0x4242
 #define BD 0x4442
-#define I2 0X1249
-#define I3 0X1349
+#define I2 0X3249
+#define I3 0X3349
 #define NC 0x434E
 #define LA 0x414C
 #define DP 0x5044

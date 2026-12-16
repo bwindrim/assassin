@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <setjmp.h>
 #include <ctype.h>
+#include <limits.h>
 
 #include "const.h"
 #include "typedefs.h"
@@ -47,7 +48,7 @@ static	char	*cut;
 int	eval (const char *start, const char *end)
 {
   const char	*ptr, *cut;
-  int	paren, level;
+  int	paren, level, divisor;
 
   /* skip leading and trailing spaces, and strip matching brackets */
   while (TRUE)
@@ -64,7 +65,23 @@ int	eval (const char *start, const char *end)
       while (isspace (end [-1]))
 	--end;
 
-      if ((OPENPAREN == *start) && (CLOSEPAREN == end [-1]))
+      if (start >= end)
+        { error = experrstr; longjmp (termbuf, 1); }
+
+      /* Strip only parentheses that enclose the entire expression. */
+      paren = 0;
+      for (ptr = start; ptr < end; ++ptr)
+        {
+          if (*ptr == '\'')
+            { while (++ptr < end && *ptr != '\'')
+                if (*ptr == '\\' && ptr + 1 < end) ++ptr;
+              if (ptr == end) break;
+            }
+          else if (*ptr == '(') ++paren;
+          else if (*ptr == ')' && --paren == 0) break;
+        }
+      if ((OPENPAREN == *start) && ptr == end - 1 &&
+          (CLOSEPAREN == end [-1]))
 	{
 	  ++start;
 	  --end;
@@ -81,11 +98,18 @@ int	eval (const char *start, const char *end)
   for (ptr = start;
        ptr < end;
        ++ptr)
+    {
+    /* Operators and parentheses inside character constants are data. */
+    if (*ptr == '\'')
+      { while (++ptr < end && *ptr != '\'')
+          if (*ptr == '\\' && ptr + 1 < end) ++ptr;
+        continue;
+      }
     switch (*ptr)
       {
 	/* level 5 operators */
 	case '^':
-	case '|':if ((level < 5) && (0 == paren))
+	case '|':if ((level <= 5) && (0 == paren))
 		   {
 		     cut   = ptr;
 		     level = 5;
@@ -93,7 +117,7 @@ int	eval (const char *start, const char *end)
 		 break;
 
 	/* level 4 operators */
-	case '&':if ((level < 4) && (0 == paren))
+	case '&':if ((level <= 4) && (0 == paren))
 		   {
 		     cut   = ptr;
 		     level = 4;
@@ -102,7 +126,7 @@ int	eval (const char *start, const char *end)
 
 	/* level 3 operators */
 	case '+':
-	case '-':if ((ptr != start) && (level < 3) && (0 == paren))
+	case '-':if ((ptr != start) && (level <= 3) && (0 == paren))
 		   {
 		     cut   = ptr;
 		     level = 3;
@@ -112,7 +136,7 @@ int	eval (const char *start, const char *end)
 	/* level 2 operators */
 	case '*':
 	case '/':
-	case '%':if ((level < 2) && (0 == paren))
+	case '%':if ((level <= 2) && (0 == paren))
 		   {
 		     cut   = ptr;
 		     level = 2;
@@ -121,7 +145,7 @@ int	eval (const char *start, const char *end)
 
 	/* more level 2 operators */
 	case '<':
-	case '>':if ((ptr [0] == ptr [1]) && (level < 2) && (0 == paren))
+	case '>':if ((ptr [0] == ptr [1]) && (level <= 2) && (0 == paren))
 		   {
 		     cut   = ptr++;
 		     level = 2;
@@ -136,6 +160,8 @@ int	eval (const char *start, const char *end)
 		 break;
       }
 
+
+    }
 
   switch (*cut)
     {
@@ -159,9 +185,12 @@ int	eval (const char *start, const char *end)
 
       case  '*':return (eval (start, cut) * eval (cut + 1, end));
 
-      case  '/':return (eval (start, cut) / eval (cut + 1, end));
-
-      case  '%':return (eval (start, cut) % eval (cut + 1, end));
+      case  '/':
+      case  '%':divisor = eval (cut + 1, end);
+                paren = eval (start, cut);
+                if (divisor == 0 || (paren == INT_MIN && divisor == -1))
+                  { error = experrstr; longjmp (termbuf, 2); }
+                return *cut == '/' ? paren / divisor : paren % divisor;
 
       case  '<':return (eval (start, cut) << (eval (cut + 2, end) & 15));
 

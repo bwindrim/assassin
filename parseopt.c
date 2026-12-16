@@ -56,6 +56,8 @@ int parse_opt (
 		break;
 	    }
 	}
+        if (opt_ptr == table + size && (*arg_ptr)[0] == '-')
+            return -1;
     }
 
 	/* clean up argv */

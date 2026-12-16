@@ -48,6 +48,7 @@ int	main (int argc, char *argv[])
     if (-1 == parse_opt (table, TABLE_SIZE, &argc, argv))
     {
 	fprintf (stderr, "%s:bad options\n", argv [0]);
+	return 1;
     }
 
   /* check if destination of stderr is same as stdout *
@@ -65,6 +66,7 @@ int	main (int argc, char *argv[])
 
       list = TRUE;
       parse_stream (stdin, "STDIN");
+      return err_count ? 1 : 0;
     }
   else
     {
@@ -87,7 +89,8 @@ int	main (int argc, char *argv[])
 
 	  if (2 == pass)
 	    {
-	      gen_open (obj_name ? obj_name : argp [1]);
+	      if (!gen_flag)
+	        gen_open (obj_name ? obj_name : argp [1]);
 	      list = list_flag;
 	      gen  = !gen_flag;
 	      block_ptr [1] = NULL;
@@ -108,7 +111,8 @@ int	main (int argc, char *argv[])
 
           if (2 == pass)
 	    {
-		gen_close ();
+		if (!gen_flag)
+		  gen_close ();
 
 	      printf ("%sAssembly complete, %d lines",
 		      list_flag ? "\n" : "",

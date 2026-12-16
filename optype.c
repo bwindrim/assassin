@@ -419,7 +419,11 @@ void	typebr (unsigned int nextw, unsigned int lso)
        the 2-byte short form with a neutral offset instead. */
     if (forward_sym && pass == 1)
       val = 0;
-    genbytebyte (code & 0xFF, val);
+    /* Branch displacements are signed, unlike general byte operands. */
+    if (val < -128 || val > 127)
+      error = byterrstr;
+    else
+      genbytebyte (code & 0xFF, val);
   }
   else if ((code & 0xFF00) == 0x1000)
     genwordword (code, val - 2);
