@@ -45,5 +45,9 @@
 #define maclongerr 43
 #define macenderr 44
 #define expovererr 45
+#define worderrstr 46
+#define orgbackerr 47
+#define addrwraperr 48
+#define reservnegerr 49
 
 extern char *errtext [];

@@ -51,6 +51,7 @@ void	outline (
 {
   static char	*pr_ptr;
 
+  gen_check_error ();
   if (hack_error)
     error = hack_error;
 

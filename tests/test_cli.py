@@ -184,3 +184,16 @@ class CommandLineTests(unittest.TestCase):
                 else:
                     self.failure(result, 'Output exceeds EX9 limits')
                 self.assertEqual(files, {})
+
+    def test_word_and_location_errors_without_generation(self):
+        for source, message in [
+            ('\tdw 65536\n', 'Value out of word range'),
+            ('\torg $1000\n\tdb 1\n\torg $1000\n', 'ORG cannot move backwards'),
+            ('\torg $ffff\n\tnop\n\tnop\n', 'Address exceeds 16-bit address space'),
+            ('\torg $ffff\n\tds 2\n', 'Address exceeds 16-bit address space'),
+        ]:
+            with self.subTest(source=source):
+                result, files = self.run_assembler(['-n', 'in.asm'], {'in.asm': source})
+                self.failure(result, message)
+                self.assertIn('in.asm', result.stderr)
+                self.assertEqual(files, {})
