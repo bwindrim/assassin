@@ -30,6 +30,21 @@ addressing. Its independently calculated layout is recorded beside the expected
 bytes in the test. This regression exposed overlapping `strcpy` calls in macro
 parameter rewriting; those in-place shifts now use `memmove`.
 
+Expression tests cover decimal/hex/binary literals, one- and two-character
+constants, escapes, unary signs/complement, arithmetic, shifts, bit operations,
+precedence, parentheses, symbols and the current-address `.` expression. The
+examples include the character arithmetic in `test1.a` and hardware flag masks.
+Boundary tests check signed 5/8/16-bit indexed offsets, indirect offsets, PC
+displacements versus PCR targets, explicit direct/extended operands, byte limits
+and signed short-branch limits, including a forward symbol resolved on pass two.
+
+Negative cases require exit status 1 (never a crash), diagnostic text on stderr,
+and a source filename/line location. They cover malformed literals/expressions,
+undefined/duplicate symbols, byte and branch overflow, invalid addressing and
+register combinations, and block/label errors. Short branches now explicitly
+reject displacements above +127; the general byte writer previously accepted
+them through +255. Error tests do not assume partially generated output is valid.
+
 Instruction expectations are literal 6809 encodings, with branch displacements
 calculated from the address following each instruction. They are not generated
 from the assembler's tables or captured automatically from its output. The boot
@@ -47,7 +62,7 @@ byte-for-byte copies of `pt.a`, `pt.i`, and `via6522.i` from that same revision,
 copied on 2026-12-16. Synthetic tests cite the examples they adapt in their source
 comments; these smaller cases isolate behavior rather than copy whole programs.
 
-Future milestones cover exhaustive addressing and opcode boundaries, additional
-macro edge cases, expressions, diagnostics and command-line behavior.
+Future milestones cover exhaustive opcode coverage, additional expression and
+macro edge cases, file/command-line errors and command-line behavior.
 Updating expected bytes should require an explanation of the intended encoding;
 a passing run alone is not a reason to regenerate expectations.

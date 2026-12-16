@@ -32,7 +32,8 @@ class Ex9DecoderTests(unittest.TestCase):
 
 
 class AssemblerTests(unittest.TestCase):
-    def assemble(self, source, expected, load=0x1000, execution=None, files=None):
+    def assemble(self, source, expected=None, load=0x1000, execution=None,
+                 files=None, diagnostic=None):
         # gen_open uses a small filename buffer and replaces the extension.
         # Keep all paths passed to the assembler short and relative.
         with tempfile.TemporaryDirectory(prefix="assassin-test-") as directory:
@@ -49,6 +50,13 @@ class AssemblerTests(unittest.TestCase):
             context = ("\n".join(f"Source {name}:\n{contents.decode()}"
                                  for name, contents in inputs.items()) + "\n"
                        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+            if diagnostic is not None:
+                # A signal/crash is never an acceptable diagnostic failure.
+                self.assertEqual(result.returncode, 1, context)
+                self.assertIn(diagnostic, result.stderr, context)
+                self.assertIn("input.asm", result.stderr, context)
+                self.assertRegex(result.stderr, r'"input\.asm", line \d+,', context)
+                return
             self.assertEqual(result.returncode, 0, context)
             output = work / "out.ex9"
             self.assertTrue(output.is_file(), context)
@@ -70,6 +78,125 @@ class AssemblerTests(unittest.TestCase):
 
     def test_default_origin(self):
         self.assemble(b"\tnop\n", "12", load=0)
+
+    def test_expression_literals_and_example_idioms(self):
+        # test1.a uses @binary and #('A' - $A); blink8.a combines flag bits.
+        self.assemble(b"\torg $1000\nflag\tequ @10000000\n"
+                      b"\tdb 42, $aF, @10101010, 'A', ('A' - $A)\n"
+                      b"\tdb flag | 3, (flag | 3) & $0f\n"
+                      b"\tdw ., .+2\n", "2a af aa 41 37 83 03 10 07 10 09")
+
+    def test_expression_operators_and_precedence(self):
+        cases = [
+            ("2+3*4", 14), ("(2+3)*4", 20), ("20/4", 5),
+            ("20%6", 2), ("1+2&7", 3), ("1|2&4", 1),
+            ("$aa^$ff", 0x55), ("1<<4", 16), ("$80>>3", 16),
+            ("+7", 7), ("-7", -7), ("!$f0&$ff", 15),
+            ("'AB'", 0x4142), (r"'\n'", 10),
+        ]
+        for expression, value in cases:
+            with self.subTest(expression=expression):
+                self.assemble(f"\torg $1000\n\tdw {expression}\n".encode(),
+                              (value & 0xffff).to_bytes(2, "big").hex())
+
+    def test_indexed_offset_boundaries(self):
+        cases = [(-129, "89 ff 7f"), (-128, "88 80"),
+                 (-17, "88 ef"), (-16, "10"), (0, "84"),
+                 (15, "0f"), (16, "88 10"), (127, "88 7f"),
+                 (128, "89 00 80")]
+        for offset, suffix in cases:
+            with self.subTest(offset=offset):
+                self.assemble(f"\torg $1000\n\tlda {offset},x\n".encode(),
+                              "a6 " + suffix)
+
+    def test_indirect_offsets_do_not_use_five_bit_form(self):
+        for offset, suffix in [(-129, "99 ff 7f"), (-128, "98 80"),
+                               (-16, "98 f0"), (0, "94"), (15, "98 0f"),
+                               (127, "98 7f"), (128, "99 00 80")]:
+            with self.subTest(offset=offset):
+                self.assemble(f"\torg $1000\n\tlda [{offset},x]\n".encode(),
+                              "a6 " + suffix)
+
+    def test_pc_offset_boundaries(self):
+        # PC takes a literal displacement, unlike PCR's target address.
+        for offset, suffix in [(-129, "8d ff 7f"), (-128, "8c 80"),
+                               (127, "8c 7f"), (128, "8d 00 80")]:
+            with self.subTest(offset=offset):
+                self.assemble(f"\torg $1000\n\tlda {offset},pc\n".encode(),
+                              "a6 " + suffix)
+
+    def test_byte_operand_boundaries(self):
+        for value, byte in [(-128, "80"), (0, "00"), (255, "ff")]:
+            with self.subTest(value=value):
+                self.assemble(f"\torg $1000\n\tlda #{value}\n"
+                              f"\tsta <{value}\n".encode(), "86 " + byte + " 97 " + byte)
+        self.assemble(b"\torg $1000\n\tlda >$00ff\n\tlda >$0100\n",
+                      "b6 00 ff b6 01 00")
+
+    def test_pcr_target_boundaries(self):
+        # PCR subtracts the end of the instruction. A long suffix adds a
+        # byte, so its displacement is one less than the short candidate.
+        for target, suffix in [(0x0f82, "8d ff 7e"), (0x0f83, "8c 80"),
+                               (0x1082, "8c 7f"), (0x1083, "8d 00 7f")]:
+            with self.subTest(target=target):
+                self.assemble(f"\torg $1000\n\tlda ${target:x},pcr\n".encode(),
+                              "a6 " + suffix)
+
+    def test_short_branch_displacement_boundaries(self):
+        for target, byte in [(0x0f82, "80"), (0x1081, "7f")]:
+            with self.subTest(target=target):
+                self.assemble(f"\torg $1000\n\tsbra ${target:x}\n".encode(),
+                              "20 " + byte)
+
+    def test_forward_symbol_short_branch_limit(self):
+        self.assemble(b"\torg $1000\n\tsbra target\n\tds 127\n"
+                      b"target:\tnop\n", "20 7f " + "00 " * 127 + "12")
+        self.assemble(b"\torg $1000\n\tsbra target\n\tds 128\n"
+                      b"target:\tnop\n", diagnostic="Value out of byte range")
+
+    def test_expression_diagnostics(self):
+        for expression, message in [
+                ("missing", "Undefined Symbol"),
+                ("12q", "Invalid decimal digit"),
+                ("$fg", "Invalid hexadecimal digit"),
+                ("@102", "Invalid binary digit"),
+                ("'ABC'", "Bad character constant"),
+                ("1+", "Bad expression")]:
+            with self.subTest(expression=expression):
+                self.assemble(f"\torg $1000\n\tdb {expression}\n".encode(),
+                              diagnostic=message)
+
+    def test_addressing_diagnostics(self):
+        cases = [
+            ("lda #256", "Value out of byte range"),
+            ("lda #-129", "Value out of byte range"),
+            ("sta <256", "Value out of byte range"),
+            ("sbra $1082", "Value out of byte range"),
+            ("sbra $0f81", "Value out of byte range"),
+            ("sta #1", "Invalid addressing mode"),
+            ("lda [1,x", "No closing indirection bracket"),
+            ("lda 1,q", "Bad base register name"),
+            ("lda 1,x+", "Can't use offset with auto inc/dec mode"),
+            ("lda [,x+]", "Can't indirect off bytesize inc/dec"),
+            ("tfr a,x", "Register size missmatch"),
+            ("tfr a,q", "Bad register name"),
+            ("lda", "Missing addressing mode"),
+            ("nonsense", "Unknown instruction"),
+        ]
+        for instruction, message in cases:
+            with self.subTest(instruction=instruction):
+                self.assemble(f"\torg $1000\n\t{instruction}\n".encode(),
+                              diagnostic=message)
+
+    def test_symbol_and_block_diagnostics(self):
+        for source, message in [
+            (b"\tentry\n", "ENTRY is invalid at outer level"),
+            (b"\tend\n", "Unexpected END"),
+            (b"value\tequ 1\nvalue\tequ 2\n", "Symbol already defined"),
+            (b"\tequ 1\n", "Missing label"),
+        ]:
+            with self.subTest(source=source):
+                self.assemble(b"\torg $1000\n" + source, diagnostic=message)
 
     def test_origin_data_reservation_and_execution(self):
         self.assemble(b'\torg $2345\n\tdb "Hi", 0, -1\n\tdw $1234\n'
