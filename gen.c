@@ -24,6 +24,12 @@ byte_ptr	genptr;
 
 static FILE    *gen_file;
 
+static void write_failure (void)
+{
+  fprintf (stderr, errfrmstr, errtext [outerrstr]);
+  exit (1);
+}
+
 
 void	gen_init(unsigned int address)
 {
@@ -105,8 +111,8 @@ void	dumpcode (void)
       if (!gen)
         code_length += length;
       else
-	if (-1 == fwrite (genbuffer, 1, length, gen_file))
-          error = outerrstr;
+	if ((size_t) length != fwrite (genbuffer, 1, length, gen_file))
+          write_failure ();
 
       genaddr += length;
       genptr = genbuffer;
@@ -130,23 +136,28 @@ void	flushcode (void)
 
 void	fputmw (FILE *fp, unsigned int word)
 {
-  putc (word >> 8, fp);
-  putc (word & 0xff, fp);
+  if (putc (word >> 8, fp) == EOF || putc (word & 0xff, fp) == EOF)
+    write_failure ();
 }
 
 void	gen_open (const char *filename)
 {
-  char	 buffer [20];
-  static char	*ptr;
+  const char *base = strrchr (filename, '/');
+  const char *dot;
+  size_t length;
+  char *buffer;
 
-  ptr = buffer;
-
-  while (*filename != '.' && *filename != NUL)
-    *ptr++ = *filename++;
-
-  *ptr = NUL;
-
-  strcat (buffer, ".ex9");
+  base = base ? base + 1 : filename;
+  dot = strrchr (base, '.');
+  length = (dot && dot != base) ? (size_t) (dot - filename) : strlen (filename);
+  buffer = malloc (length + sizeof (".ex9"));
+  if (buffer == NULL)
+    {
+      fprintf (stderr, errfrmstr, errtext [memerrstr]);
+      exit (1);
+    }
+  memcpy (buffer, filename, length);
+  strcpy (buffer + length, ".ex9");
 
   if (NULL == (gen_file = fopen (buffer, "wb")))
     {
@@ -154,6 +165,7 @@ void	gen_open (const char *filename)
       exit (1);
     }
 
+  free (buffer);
   fputmw (gen_file, load_addr);
   fputmw (gen_file, code_length);
 }
@@ -161,7 +173,8 @@ void	gen_open (const char *filename)
 void gen_close (void)
 {
     fputmw (gen_file, exe_addr);
-    fclose (gen_file);
+    if (fclose (gen_file) == EOF)
+      write_failure ();
 }
 
 void	dumpblock (void)
@@ -175,7 +188,8 @@ void	dumpblock (void)
   else
     while (genaddr < nextaddr)
       {
-	putc (0, gen_file);
+	if (putc (0, gen_file) == EOF)
+	  write_failure ();
 	++genaddr;
       }
 }

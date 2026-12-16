@@ -6,8 +6,8 @@ checkout are required. Select another Python with `make test PYTHON=python3`.
 
 Each assembly runs in its own temporary directory with a ten-second timeout.
 Failures include source, captured output and payload byte differences by offset.
-The runner uses short relative filenames because the current output-name routine
-has a small buffer. It tests the C implementation, not `assembler.py`.
+The runner uses relative filenames within each temporary directory. It tests the
+C implementation, not `assembler.py`.
 
 The suite checks EX9 framing (big-endian load address and payload length, payload,
 then big-endian execution address), origins, explicit execution address, byte and
@@ -100,8 +100,28 @@ byte-for-byte copies of `pt.a`, `pt.i`, and `via6522.i` from that same revision,
 copied on 2026-12-16. Synthetic tests cite the examples they adapt in their source
 comments; these smaller cases isolate behavior rather than copy whole programs.
 
-Future milestones can cover additional expression and macro edge cases,
-long filenames, write failures after
-opening output, and cross-platform CI.
+`test_edges.py` adds left-associative subtraction/division, separate and nested
+parenthesized groups, operator characters inside constants, division/remainder
+by zero, quoted macro arguments containing commas/semicolons, nested macro calls,
+shared-prefix parameter names, missing/unknown parameters, and the `?sym`/`??`
+special substitutions. Regression fixes make equal-precedence operators associate
+left, preserve grouping and quoted constants, reject zero divisors, and select
+the longest declared macro parameter name without reading past the name array.
+
+Long-path tests cover long basenames, directories containing dots, nested paths,
+multiple basename dots and explicit output names. Output names now replace the
+last basename extension, preserving parent directories, and use allocated storage
+instead of a 20-byte buffer. Existing short-path fixtures remain useful for
+readable failure reports rather than as a workaround for that old buffer.
+
+Write-failure tests use POSIX `RLIMIT_FSIZE` in the child process with `SIGXFSZ`
+ignored. They fail real writes after a successful open, including buffered close,
+large emitted code and reserved-space filling, without requiring `/dev/full`,
+permission tricks or an actually full disk. Limits never affect the parent.
+The generator now checks short `fwrite`, failed `putc`, and failed `fclose`, exits
+with status 1 and reports a write error. A partial output may remain after failure.
+
+Future milestones can cover additional expression and macro edge cases and
+cross-platform CI. The file-size-limit tests require POSIX resource limits.
 Updating expected bytes should require an explanation of the intended encoding;
 a passing run alone is not a reason to regenerate expectations.

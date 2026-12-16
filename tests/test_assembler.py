@@ -34,8 +34,7 @@ class Ex9DecoderTests(unittest.TestCase):
 class AssemblerHarness(unittest.TestCase):
     def assemble(self, source, expected=None, load=0x1000, execution=None,
                  files=None, diagnostic=None):
-        # gen_open uses a small filename buffer and replaces the extension.
-        # Keep all paths passed to the assembler short and relative.
+        # Relative fixture paths keep each assembly isolated and diagnostics short.
         with tempfile.TemporaryDirectory(prefix="assassin-test-") as directory:
             work = Path(directory)
             (work / "input.asm").write_bytes(source)

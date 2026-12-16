@@ -28,7 +28,7 @@
 void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
 {
   static char	*ptr;
-  static char	**param_ptr, **scan_ptr,
+  static char	**param_ptr, **scan_ptr, **best,
 		*param [MAX_MACRO_PARAMS] = {"?", "sym", "tail"};
 /*  char	buffer [TEXT_BUFF_SIZE];*/
   Line_ptr	curr_line, new_line;
@@ -102,8 +102,6 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
 	  break;
 	}
 
-      if (1 < pass)
-	continue;	/* don't do line processing after first pass */
 
       /* process line for arguments */
       for (ptr = linebuffer;
@@ -112,17 +110,17 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
 	{
 	  if ('?' == *ptr)
 	    {
-		for (scan_ptr = param;
-		     scan_ptr <= param_ptr;
-		     ++scan_ptr)
-		  if (0 == strncmp (*scan_ptr, ptr + 1, strlen (*scan_ptr)))
-		    {
-		      *++ptr = '1' + (scan_ptr - param) ;
-		      /* The replacement shortens the name within the same line. */
-		      memmove (ptr + 1, ptr + strlen (*scan_ptr),
-			       strlen (ptr + strlen (*scan_ptr)) + 1);
-		      break;
-		    }
+                best = NULL;
+                for (scan_ptr = param; scan_ptr < param_ptr; ++scan_ptr)
+                  if (0 == strncmp (*scan_ptr, ptr + 1, strlen (*scan_ptr)) &&
+                      (best == NULL || strlen (*scan_ptr) > strlen (*best)))
+                    best = scan_ptr;
+                if (best != NULL)
+                  {
+                    size_t length = strlen (*best);
+                    *++ptr = '1' + (best - param);
+                    memmove (ptr + 1, ptr + length, strlen (ptr + length) + 1);
+                  }
 
 	      if ('?' == *ptr)
 		{
@@ -132,6 +130,11 @@ void	def_macro (char *linebuffer, FILE *inp, const char *fname, int lno)
 		}
 	    }
 	}
+
+      if (error)
+        break;
+      if (1 < pass)
+        continue; /* Validate parameters on both passes; store lines only once. */
 
       new_line = (Line_ptr) malloc (sizeof (struct macline)
 				      + strlen (linebuffer)

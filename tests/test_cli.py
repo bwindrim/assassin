@@ -1,6 +1,8 @@
 """Command-line contract and filesystem failures, isolated from the checkout."""
 from pathlib import Path
 import subprocess
+import resource
+import signal
 import tempfile
 import unittest
 
@@ -8,15 +10,20 @@ from test_assembler import ROOT, decode_ex9
 
 
 class CommandLineTests(unittest.TestCase):
-    def run_assembler(self, args, files=None, stdin=''):
+    def run_assembler(self, args, files=None, stdin='', file_limit=None):
         with tempfile.TemporaryDirectory(prefix='assassin-cli-') as directory:
             work = Path(directory)
             for name, data in (files or {}).items():
                 path = work / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(data)
+            def limit_output():
+                signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+                resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit, file_limit))
+
             result = subprocess.run([str(ROOT / 'as6809'), *args], cwd=work,
-                                    input=stdin, text=True, capture_output=True, timeout=10)
+                                    input=stdin, text=True, capture_output=True, timeout=10,
+                                    preexec_fn=limit_output if file_limit is not None else None)
             outputs = {str(p.relative_to(work)): p.read_bytes()
                        for p in work.rglob('*.ex9') if p.is_file()}
             return result, outputs
@@ -111,3 +118,40 @@ class CommandLineTests(unittest.TestCase):
         result, files = self.run_assembler(['-o', 'gone/out', 'in.asm'], {'in.asm': '\tnop\n'})
         self.failure(result, "Can't open gone/out.ex9 for writing")
         self.assertEqual(files, {})
+
+    def test_long_input_and_output_paths(self):
+        directory = 'directory.with.dots/' + 'nested_' * 12
+        name = 'assembly_program_' * 9
+        source = directory + '/' + name + '.asm'
+        for args, output in [([source], directory + '/' + name + '.ex9'),
+                             (['-o', directory + '/result_' + name + '.bin', source],
+                              directory + '/result_' + name + '.ex9')]:
+            with self.subTest(args=args):
+                result, files = self.run_assembler(args, {source: '\torg $1000\n\tnop\n'})
+                self.success(result)
+                self.assertEqual(set(files), {output})
+                self.assertEqual(decode_ex9(files[output]), (0x1000, b'\x12', 0x1000))
+
+    def test_long_basename_and_multiple_dots(self):
+        name = 'long_program_' * 14
+        for source, output in [(name + '.asm', name + '.ex9'),
+                               ('program.part.asm', 'program.part.ex9')]:
+            with self.subTest(source=source):
+                result, files = self.run_assembler([source], {source: '\tnop\n'})
+                self.success(result)
+                self.assertEqual(set(files), {output})
+                self.assertEqual(decode_ex9(files[output]), (0, b'\x12', 0))
+
+    def test_output_write_failures(self):
+        # POSIX file-size limits fail actual writes even on macOS and as root.
+        # Small output fails at buffered close; large code and DS output also
+        # force writes while assembling. Ignore SIGXFSZ so stdio returns errors.
+        for source, limit in [('\tnop\n', 0), ('\tnop\n', 5),
+                              ('\tdb 1\n' * 20000, 1024),
+                              ('\tds 20000\n', 1024)]:
+            with self.subTest(limit=limit, source_length=len(source)):
+                result, files = self.run_assembler(['in.asm'], {'in.asm': source}, file_limit=limit)
+                self.failure(result, 'Write failure on output file')
+                self.assertNotIn('no errors', result.stdout)
+                self.assertIn('in.ex9', files)  # opened successfully, then failed
+                self.assertLessEqual(len(files['in.ex9']), limit)
